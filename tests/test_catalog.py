@@ -61,12 +61,12 @@ def test_food_item_records_submitter_and_shared_tags() -> None:
     assert list(food_item.tags.all()) == [vegetarian]
 
 
-def test_menu_item_links_food_item_and_matches_current_schedule() -> None:
+def test_menu_item_links_food_item_and_matches_current_date_and_time() -> None:
     food_item = FoodItem.objects.create(name="Lunch bowl")
     now = timezone.localtime(timezone.now()).replace(second=0, microsecond=0)
     menu_item = MenuItem.objects.create(
         food_item=food_item,
-        weekday=now.weekday(),
+        available_on=now.date(),
         available_from=(now - timedelta(minutes=30)).time(),
         available_until=(now + timedelta(minutes=30)).time(),
     )
@@ -77,7 +77,7 @@ def test_menu_item_links_food_item_and_matches_current_schedule() -> None:
 def test_menu_item_rejects_an_end_time_before_its_start_time() -> None:
     menu_item = MenuItem(
         food_item=FoodItem(name="Breakfast burrito"),
-        weekday=1,
+        available_on=timezone.localdate(),
         available_from="12:00",
         available_until="11:00",
     )
@@ -86,21 +86,39 @@ def test_menu_item_rejects_an_end_time_before_its_start_time() -> None:
         menu_item.full_clean()
 
 
+def test_menu_item_rejects_a_partial_dated_schedule() -> None:
+    menu_item = MenuItem(
+        name="Lunch special",
+        available_from="12:00",
+        available_until="13:00",
+    )
+
+    with pytest.raises(ValidationError, match="Date and both availability times"):
+        menu_item.full_clean()
+
+
 def test_menu_item_available_query_excludes_inactive_and_wrong_time() -> None:
     now = timezone.localtime(timezone.now()).replace(second=0, microsecond=0)
     food_item = FoodItem.objects.create(name="Dinner special")
     active = MenuItem.objects.create(
         food_item=food_item,
-        weekday=now.weekday(),
+        available_on=now.date(),
         available_from=(now - timedelta(minutes=5)).time(),
         available_until=(now + timedelta(minutes=5)).time(),
     )
     MenuItem.objects.create(
         food_item=FoodItem.objects.create(name="Inactive special"),
-        weekday=now.weekday(),
+        available_on=now.date(),
         available_from=(now - timedelta(minutes=5)).time(),
         available_until=(now + timedelta(minutes=5)).time(),
         is_active=False,
+    )
+
+    MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Yesterday's special"),
+        available_on=now.date() - timedelta(days=1),
+        available_from=(now - timedelta(minutes=5)).time(),
+        available_until=(now + timedelta(minutes=5)).time(),
     )
 
     assert list(MenuItem.objects.available_at(now)) == [active]

@@ -75,29 +75,19 @@ class MenuItemQuerySet(models.QuerySet):
         )
         return self.filter(
             is_active=True,
-            weekday=local_moment.weekday(),
+            available_on=local_moment.date(),
             available_from__lte=local_moment.time(),
             available_until__gt=local_moment.time(),
         ).select_related("food_item")
 
 
 class MenuItem(models.Model):
-    """A scheduled publication of a FoodItem on the public menu."""
-
-    WEEKDAYS = (
-        (0, "Monday"),
-        (1, "Tuesday"),
-        (2, "Wednesday"),
-        (3, "Thursday"),
-        (4, "Friday"),
-        (5, "Saturday"),
-        (6, "Sunday"),
-    )
+    """A date-specific publication of a FoodItem on the public menu."""
 
     objects = MenuItemQuerySet.as_manager()  # type: ignore[reportCallIssue]
 
     # Compatibility fields preserve existing placeholder records/tests. New
-    # menu records should provide food_item and a complete recurring schedule.
+    # menu records should provide food_item and a complete dated schedule.
     food_item = models.ForeignKey(
         FoodItem,
         blank=True,
@@ -107,14 +97,14 @@ class MenuItem(models.Model):
     )
     name = models.CharField(max_length=100, blank=True)
     description = models.TextField(max_length=500, blank=True)
-    weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS, blank=True, null=True)
+    available_on = models.DateField(blank=True, null=True)
     available_from = models.TimeField(blank=True, null=True)
     available_until = models.TimeField(blank=True, null=True)
     is_active = models.BooleanField(default=True)  # type: ignore[reportArgumentType]
     tags = models.ManyToManyField(Tag, blank=True, related_name="menu_items")
 
     class Meta:
-        ordering = ["weekday", "available_from", "id"]
+        ordering = ["available_on", "available_from", "id"]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(available_from__lt=models.F("available_until")),
@@ -144,11 +134,17 @@ class MenuItem(models.Model):
         super().clean()
         if self.food_item_id is None and not self.name:  # type: ignore[reportAttributeAccessIssue]
             raise ValidationError({"food_item": "Select a food item."})
-        schedule_fields = (self.weekday, self.available_from, self.available_until)
+        schedule_fields = (
+            self.available_on,
+            self.available_from,
+            self.available_until,
+        )
         if any(value is None for value in schedule_fields) and any(
             value is not None for value in schedule_fields
         ):
-            raise ValidationError("Weekday and both availability times are required.")
+            raise ValidationError(
+                "Date and both availability times are required for a scheduled item."
+            )
         if (
             self.available_from is not None
             and self.available_until is not None
