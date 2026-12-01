@@ -41,6 +41,21 @@ class Tag(models.Model):
         return f"{self.category}: {cast(str, self.name)}"
 
 
+class Station(models.Model):
+    """A manually maintained serving station for menu publications."""
+
+    objects: models.Manager
+
+    name = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        db_table = "stations"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return cast(str, self.name)
+
+
 class FoodItem(models.Model):
     """A reusable dish that can be selected for one or more menu slots."""
 
@@ -86,22 +101,22 @@ class MenuItem(models.Model):
 
     objects = MenuItemQuerySet.as_manager()  # type: ignore[reportCallIssue]
 
-    # Compatibility fields preserve existing placeholder records/tests. New
-    # menu records should provide food_item and a complete dated schedule.
     food_item = models.ForeignKey(
         FoodItem,
+        on_delete=models.PROTECT,
+        related_name="menu_items",
+    )
+    station = models.ForeignKey(
+        Station,
         blank=True,
         null=True,
         on_delete=models.PROTECT,
         related_name="menu_items",
     )
-    name = models.CharField(max_length=100, blank=True)
-    description = models.TextField(max_length=500, blank=True)
     available_on = models.DateField(blank=True, null=True)
     available_from = models.TimeField(blank=True, null=True)
     available_until = models.TimeField(blank=True, null=True)
     is_active = models.BooleanField(default=True)  # type: ignore[reportArgumentType]
-    tags = models.ManyToManyField(Tag, blank=True, related_name="menu_items")
 
     class Meta:
         ordering = ["available_on", "available_from", "id"]
@@ -112,28 +127,8 @@ class MenuItem(models.Model):
             )
         ]
 
-    @property
-    def display_name(self) -> str:
-        return cast(
-            str,
-            self.food_item.name
-            if self.food_item_id  # type: ignore[reportAttributeAccessIssue]
-            else self.name,
-        )
-
-    @property
-    def display_description(self) -> str:
-        return cast(
-            str,
-            self.food_item.description
-            if self.food_item_id  # type: ignore[reportAttributeAccessIssue]
-            else self.description,
-        )
-
     def clean(self) -> None:
         super().clean()
-        if self.food_item_id is None and not self.name:  # type: ignore[reportAttributeAccessIssue]
-            raise ValidationError({"food_item": "Select a food item."})
         schedule_fields = (
             self.available_on,
             self.available_from,
@@ -155,4 +150,4 @@ class MenuItem(models.Model):
             )
 
     def __str__(self) -> str:
-        return self.display_name
+        return cast(str, self.food_item.name)

@@ -49,7 +49,8 @@ binary blobs in relational database rows.
 ### Out of scope
 
 - A gallery, image browsing page, or image search.
-- Reviews, restaurants, menu items, or any other product model not yet designed.
+- Restaurant data, menu-specific image associations, and other product workflows
+  outside the explicit review-image integration.
 - Public anonymous uploads, moderation, image transformation, thumbnails, CDN work,
   and image-editing tools.
 - Storing binary image files directly in PostgreSQL.

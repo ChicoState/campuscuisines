@@ -42,7 +42,7 @@ features to one tab should require minimal changes to unrelated tabs.
   - `/` → Home
   - `/reviews/` → Reviews
   - `/images/` → Images gallery
-  - `/map/` → Menu placeholder
+  - `/map/` → Menu compatibility route
   - `/about/` → About Us
   - `/account/` → Account placeholder
 - Move the full review form/feed to `/reviews/`.
@@ -50,8 +50,8 @@ features to one tab should require minimal changes to unrelated tabs.
   to `/reviews/`.
 - Add an Images gallery for published, non-deleted assets while preserving
   existing upload/detail routes.
-- Add a Menu page with a placeholder message and no menu integration
-  integration yet.
+- Add the public Menu page with current scheduled entries and an authenticated
+  FoodItem/MenuItem submission popup.
 - Add static About Us and Account pages.
 - Keep Home as a landing page with welcome content and a concise Reviews
   preview.
@@ -82,9 +82,9 @@ features to one tab should require minimal changes to unrelated tabs.
   - Verify published, unpublished, deleted, and empty-gallery behavior.
   - Verify image routes remain directly available without adding an Images tab.
 
-- [x] Add the Menu placeholder page.
-  - Verify it renders the Menu heading and placeholder message without external
-    integration.
+- [x] Add the Menu page and catalog submission flow.
+  - Verify it renders current active entries and keeps the FoodItem submission
+    form in its popup.
 
 - [x] Add shared responsive navigation styling.
   - Verify the order is Home, Reviews, Menu, About Us.
@@ -108,9 +108,10 @@ features to one tab should require minimal changes to unrelated tabs.
 - Existing URL names remain available: `home`, `image-upload`, and
   `image-detail`.
 - The navigation metadata is the extension point for future tabs.
-- No database models, migrations, dependencies, authentication flows, map
-  integrations, or external APIs are required.
-- Menu content will cover campus dining menus, schedules, and pricing.
+- The navigation plan does not define product models; the current Menu models and
+  migrations are documented in `menu-food-items-plan.md`.
+- Menu content currently covers scheduled campus dining entries and stations;
+  pricing remains future scope.
 - Existing image privacy, publication, and signed-URL rules remain unchanged.
 
 ## Test scenarios
@@ -123,7 +124,8 @@ features to one tab should require minimal changes to unrelated tabs.
 - Navigation remains usable at 320px and desktop widths.
 - A new navigation definition can be added without modifying unrelated page
   templates.
-- Menu and Account render their placeholder content.
+- Menu renders current active entries; authenticated users can submit an inactive
+  FoodItem/MenuItem draft. Account remains a placeholder page.
 - Home renders the welcome content and Reviews preview without a visit-planning
   section or Recent Images preview.
 - Reviews, Images, About Us, image upload, and image detail regression tests
@@ -135,5 +137,6 @@ features to one tab should require minimal changes to unrelated tabs.
 
 - The navigation is server-rendered and does not require JavaScript.
 - Each tab is a separate page rather than an in-page section.
-- Menu is intentionally empty except for a user-facing placeholder.
+- Menu uses the catalog and scheduled MenuItem models; menu filtering remains a
+  future feature.
 - Account is intentionally empty except for a user-facing placeholder.
