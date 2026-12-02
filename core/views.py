@@ -10,7 +10,7 @@ from accounts.access import (
     is_eligible_user,
     redirect_to_eligible_login,
 )
-from catalog.forms import FoodItemForm
+from catalog.forms import MEAL_PERIOD_SCHEDULES, FoodItemForm
 from catalog.models import MenuItem
 from core.forms import ImageAssetUploadForm
 from core.models import ImageAsset
@@ -53,7 +53,9 @@ def reviews(request):
         {
             "form": ReviewForm(allow_image_upload=settings.DEBUG),
             "allow_image_upload": settings.DEBUG,
-            "menu_items": MenuItem.objects.order_by("name", "id"),
+            "menu_items": MenuItem.objects.select_related("food_item").order_by(
+                "food_item__name", "id"
+            ),
             "reviews": _reviews_with_images(selected_review_tag_ids),
             "selected_review_tag_ids": selected_review_tag_ids,
         },
@@ -78,10 +80,22 @@ def menu(request):
             return redirect_to_eligible_login(request)
         form = FoodItemForm(request.POST)
         if form.is_valid():
-            food_item = form.save(commit=False)
-            food_item.submitted_by = request.user
-            food_item.save()
-            form.save_m2m()
+            with transaction.atomic():  # type: ignore[reportGeneralTypeIssues]
+                food_item = form.save(commit=False)
+                food_item.submitted_by = request.user
+                food_item.save()
+                form.save_m2m()
+                available_from, available_until = MEAL_PERIOD_SCHEDULES[
+                    form.cleaned_data["meal_period"]
+                ]
+                MenuItem.objects.create(
+                    food_item=food_item,
+                    station=form.cleaned_data["station"],
+                    available_on=form.cleaned_data["available_on"],
+                    available_from=available_from,
+                    available_until=available_until,
+                    is_active=False,
+                )
             return redirect("menu")
     else:
         form = FoodItemForm()
@@ -175,7 +189,9 @@ def _handle_review_submission(request, template_name="core/reviews.html"):
         {
             "form": form,
             "allow_image_upload": settings.DEBUG,
-            "menu_items": MenuItem.objects.order_by("name", "id"),
+            "menu_items": MenuItem.objects.select_related("food_item").order_by(
+                "food_item__name", "id"
+            ),
             "reviews": _reviews_with_images(),
         },
     )

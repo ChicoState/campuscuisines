@@ -20,7 +20,7 @@ This repository has a Django application foundation for Campus Cuisines. Read `i
 - `docs/`: living specifications and approved implementation plans, including
   `dish-reviews-plan.md`, `image-upload-plan.md`, `google-accounts-plan.md`,
   `navigation-pages-plan.md`, and storage-lifecycle decisions.
-- Restaurants and publishing endpoints are not created yet. `catalog.FoodItem` stores reusable user-submitted dishes, and `catalog.MenuItem` stores recurring scheduled menu publications. The public `/images/` page is a read-only gallery of already-published image assets.
+- Restaurant endpoints are not created yet. `catalog.FoodItem` stores reusable user-submitted dishes and canonical tags; `catalog.Station` stores manually maintained station names; and `catalog.MenuItem` stores dated, same-day scheduled menu publications with optional stations and an `is_active` publication switch. Eligible users can submit a FoodItem plus an inactive MenuItem draft from the `/menu/` popup. The public `/images/` page is a read-only gallery of already-published image assets.
 - `requirements.in` / `requirements.txt` / `pyproject.toml`: reproducible Python toolchain and quality configuration.
 - `compose.yml`, `Dockerfile`, `.dockerignore`, `.env.example`: local Django/PostgreSQL/MinIO services and production-image configuration.
 - `scripts/`: configuration verifier and Compose smoke test.

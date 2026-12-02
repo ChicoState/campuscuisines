@@ -2,7 +2,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 
-from catalog.models import MenuItem
+from catalog.models import FoodItem, MenuItem
 from reviews.forms import RATING_CHOICES, ReviewForm
 from reviews.models import Review, Tag, TagCategory
 
@@ -49,7 +49,9 @@ def test_review_form_saves_selected_tags() -> None:
 
 
 def test_review_form_links_a_matching_menu_item() -> None:
-    menu_item = MenuItem.objects.create(name="Vegetarian pad thai")
+    menu_item = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Vegetarian pad thai")
+    )
 
     form = ReviewForm(
         data={

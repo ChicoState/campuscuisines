@@ -4,10 +4,11 @@ Campus Cuisines is a Django web application foundation for campus-food content. 
 includes a public landing page, shared responsive navigation, a deliberately minimal
 custom user model, and a reusable private image-asset workflow. The Menu page
 publishes scheduled `MenuItem` records backed by reusable `FoodItem` records;
-eligible signed-in users can suggest FoodItems and staff schedule them. The Reviews page
-provides an anonymous dish-review MVP: anyone can submit a dish name, reviewer name,
-whole-star rating, and review, then see the newest reviews first. Explicit local debug
-mode also permits one optional image per review.
+eligible signed-in users can submit a FoodItem and an inactive MenuItem draft. Staff
+maintain stations and activate scheduled menu entries in Django admin. The Reviews
+page provides a public review feed; eligible signed-in users can submit a dish name,
+reviewer name, whole-star rating, and review. Explicit local debug mode also permits
+one optional image per review.
 The application also provides Google-only Chico State accounts. Anyone can browse
 published content; only an eligible, verified `@csuchico.edu` Google identity can
 publish reviews or upload images.
@@ -25,7 +26,7 @@ publish reviews or upload images.
 | `config/` | Django settings, routes, and WSGI/ASGI entry points |
 | `accounts/` | Google-only account journey, eligibility adapter, custom user model, and migrations |
 | `core/`, `templates/`, `static/` | Public homepage, reusable image-asset workflow, templates, and browser assets |
-| `catalog/` | Reusable FoodItem records, scheduled MenuItems, shared tags, forms, admin registration, and migrations |
+| `catalog/` | Reusable FoodItems, dated MenuItems, canonical FoodItem tags, stations, forms, admin registration, and migrations |
 | `reviews/` | Public dish-review model, form, explicit image association, admin registration, and migrations |
 | `docs/` | Living implementation specifications, plans, and architecture decisions, including the [navigation pages plan](docs/navigation-pages-plan.md) and [dish reviews MVP plan](docs/dish-reviews-plan.md) |
 
@@ -142,6 +143,7 @@ storage, visibility, and retention rationale.
 | `DJANGO_DEBUG=true DATABASE_URL=postgresql://campuscuisines:change-this-local-only@127.0.0.1:5432/campuscuisines pytest --create-db` | Run tests against local Compose PostgreSQL |
 | `DJANGO_DEBUG=true RUN_BROWSER_TESTS=true pytest -m browser` | Run Chromium homepage and image-workflow smoke tests after `python -m playwright install chromium` |
 | `docker compose exec web python manage.py purge_deleted_images` | Permanently remove storage objects and records soft-deleted more than 30 days ago |
+| `docker compose exec web python manage.py migrate` | Apply pending database migrations to the running Compose database |
 | `./scripts/smoke.sh` | Validate Compose services, then clean them up |
 | `docker compose up --build web` | Start the local application, PostgreSQL, and MinIO at `http://localhost:8000/` |
 | `docker compose down --volumes --remove-orphans` | Stop services and delete local data |
@@ -159,6 +161,25 @@ requirements are developed.
 `/images/` is a direct, non-navigation route that displays only published,
 non-deleted image assets. Existing `/images/upload/` and `/images/<id>/` routes remain
 available for the private image workflow.
+
+### Menu submissions and scheduling
+
+The `/menu/` page keeps the current menu public and provides eligible signed-in users
+with a “Suggest a food item” popup. The popup collects the FoodItem name,
+description, canonical tags, a manually maintained station, a date defaulted to the
+current project-local date, and one meal period:
+
+- Breakfast: 7:30 AM–11:00 AM
+- Lunch: 11:00 AM–4:00 PM
+- Dinner: 4:00 PM–10:00 PM
+- Brunch: 7:30 AM–4:00 PM
+- Lunch and Dinner: 11:00 AM–10:00 PM
+
+One valid submission creates the FoodItem and an inactive MenuItem draft in a single
+transaction. Staff can edit stations and menu schedules in Django admin, then use
+`is_active` to publish or hide entries. `FoodItem.tags` is canonical; MenuItems do
+not maintain a separate tag relationship. Existing databases must apply all catalog
+migrations before opening the MenuItem admin.
 
 ## Google-only accounts and access levels
 
@@ -270,9 +291,10 @@ the welcome content and a concise review preview. A review requires:
 Eligible authenticated users can publish reviews immediately; reviews are public.
 With `DJANGO_DEBUG=true`, an optional JPEG, PNG, or WebP image can be selected from
 the authenticated review form; it is automatically described as `Photo of <dish name>`
-and displayed with the review. This deliberately small MVP does not include a dish catalog, filtering,
-moderation, production review-image uploads, favorites, station data, rate limiting,
-or spam protection. See the approved [dish reviews plan](docs/dish-reviews-plan.md)
+and displayed with the review. This deliberately small review MVP does not include
+review moderation, production review-image uploads, favorites, rate limiting, or spam
+protection. Food catalog, menu scheduling, stations, and FoodItem tags are documented
+in the separate [menu and food-items plan](docs/menu-food-items-plan.md). See the approved [dish reviews plan](docs/dish-reviews-plan.md)
 and [review image integration plan](docs/review-image-integration-plan.md) for scope.
 
 ## Troubleshooting

@@ -6,27 +6,28 @@ from django.utils import timezone
 
 from accounts.models import User
 from catalog.filters import filter_tagged_queryset
-from catalog.models import FoodItem, MenuItem, Tag, TagCategory
+from catalog.models import FoodItem, MenuItem, Station, Tag, TagCategory
 
 pytestmark = pytest.mark.django_db
 
 
 def create_menu_item(name: str, tags: list[Tag]) -> MenuItem:
-    item = MenuItem.objects.create(name=name)
-    item.tags.set(tags)
+    food_item = FoodItem.objects.create(name=name)
+    food_item.tags.set(tags)
+    item = MenuItem.objects.create(food_item=food_item)
     return item
 
 
-def test_menu_items_can_use_shared_tags() -> None:
+def test_menu_items_use_food_item_tags() -> None:
     category = TagCategory.objects.create(name="Dietary")
     vegetarian = Tag.objects.create(category=category, name="Vegetarian")
 
-    item = create_menu_item("Veggie bowl", [vegetarian])
+    create_menu_item("Veggie bowl", [vegetarian])
 
-    assert list(item.tags.all()) == [vegetarian]  # type: ignore[reportAttributeAccessIssue]
+    assert list(FoodItem.objects.get(name="Veggie bowl").tags.all()) == [vegetarian]
 
 
-def test_shared_tag_filter_supports_menu_item_queries() -> None:
+def test_shared_tag_filter_supports_food_item_queries() -> None:
     dietary = TagCategory.objects.create(name="Dietary")
     vegetarian = Tag.objects.create(category=dietary, name="Vegetarian")
     vegan = Tag.objects.create(category=dietary, name="Vegan")
@@ -37,10 +38,10 @@ def test_shared_tag_filter_supports_menu_item_queries() -> None:
     create_menu_item("Vegan noodles", [vegan])
 
     filtered = filter_tagged_queryset(
-        MenuItem.objects.all(), {vegetarian.pk, vegan.pk, spicy.pk}
+        FoodItem.objects.all(), {vegetarian.pk, vegan.pk, spicy.pk}
     )
 
-    assert list(filtered) == [matching_item]
+    assert list(filtered) == [matching_item.food_item]
 
 
 def test_food_item_records_submitter_and_shared_tags() -> None:
@@ -59,6 +60,15 @@ def test_food_item_records_submitter_and_shared_tags() -> None:
 
     assert food_item.submitted_by == user
     assert list(food_item.tags.all()) == [vegetarian]
+
+
+def test_menu_item_can_be_assigned_to_a_station() -> None:
+    station = Station.objects.create(name="Main Grill")
+    food_item = FoodItem.objects.create(name="Lunch bowl")
+
+    menu_item = MenuItem.objects.create(food_item=food_item, station=station)
+
+    assert menu_item.station == station
 
 
 def test_menu_item_links_food_item_and_matches_current_date_and_time() -> None:
@@ -88,7 +98,7 @@ def test_menu_item_rejects_an_end_time_before_its_start_time() -> None:
 
 def test_menu_item_rejects_a_partial_dated_schedule() -> None:
     menu_item = MenuItem(
-        name="Lunch special",
+        food_item=FoodItem(name="Lunch special"),
         available_from="12:00",
         available_until="13:00",
     )

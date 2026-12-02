@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import FoodItem, MenuItem, Tag, TagCategory
+from .models import FoodItem, MenuItem, Station, Tag, TagCategory
 
 
 @admin.register(FoodItem)
@@ -24,16 +24,21 @@ class TagAdmin(admin.ModelAdmin):
     list_select_related = ("category",)
 
 
+@admin.register(Station)
+class StationAdmin(admin.ModelAdmin):
+    search_fields = ("name",)
+
+
 @admin.register(MenuItem)
 class MenuItemAdmin(admin.ModelAdmin):
     list_display = (
         "food_item",
+        "station",
         "available_on",
         "available_from",
         "available_until",
         "is_active",
     )
-    list_filter = ("available_on", "is_active")
-    search_fields = ("food_item__name", "name")
+    list_filter = ("station", "available_on", "is_active")
+    search_fields = ("food_item__name",)
     autocomplete_fields = ("food_item",)
-    filter_horizontal = ("tags",)

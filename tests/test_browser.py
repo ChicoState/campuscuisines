@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from accounts.models import User
 from announcements.models import Announcement
-from catalog.models import MenuItem
+from catalog.models import FoodItem, MenuItem
 from core.models import ImageAsset
 from reviews.models import Report, Review, Tag, TagCategory
 
@@ -125,7 +125,9 @@ def test_homepage_renders_in_chromium(live_server, client) -> None:
     spicy = Tag.objects.create(  # type: ignore[reportAttributeAccessIssue]
         category=dietary_category, name="Spicy"
     )
-    menu_item = MenuItem.objects.create(name="Mushroom ramen")
+    menu_item = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Mushroom ramen")
+    )
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()

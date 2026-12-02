@@ -2,7 +2,7 @@
 
 ## Current access policy
 
-This plan records the original anonymous-review MVP. The later approved
+This plan records the original review MVP. The later approved
 `google-accounts-plan.md` supersedes its anonymous-submission rules: anyone may
 read published reviews, but only eligible signed-in campus users may submit
 reviews. This applies in debug mode too. The `reviewer_name` field remains
@@ -10,14 +10,16 @@ self-entered text; it does not grant access or establish account identity.
 
 ## Summary
 
-Keep the current informational Campus Cuisines homepage introduction. Add a
-public review-submission section and newest-first review feed below it. Anyone
-can submit a dish name, reviewer name, a whole 1–5 star rating, and up-to-500-
-character review; valid submissions publish immediately.
+Keep the current informational Campus Cuisines homepage introduction. The Reviews
+page contains the review form and newest-first public feed. Eligible signed-in
+users can submit a dish name, reviewer name, a whole 1–5 star rating, and
+up-to-500-character review; valid submissions publish immediately.
 
-No account, dish catalog, filtering, station data, moderation, favorites, production
-uploads, or rate limiting is included. The later approved review-image integration
-adds one optional image only when `DJANGO_DEBUG=true`; see
+This plan does not define the separate catalog/menu feature, which now owns
+FoodItems, MenuItems, stations, and FoodItem tags. Review filtering, moderation,
+favorites, production uploads, or rate limiting are not included. The later
+approved review-image integration adds one optional image only when
+`DJANGO_DEBUG=true`; see
 `review-image-integration-plan.md`.
 
 ## Key changes
@@ -46,7 +48,7 @@ adds one optional image only when `DJANGO_DEBUG=true`; see
   timestamp beneath the text. Before the first post, show an empty-state
   message.
 - Use Django CSRF protection, server-side validation, ORM access, and template
-  auto-escaping. Public posts publish immediately; anonymous-spam protection is
+  auto-escaping. Eligible user posts publish immediately; spam protection is
   intentionally deferred and documented.
 - Keep review-specific model, form, and rendering logic in `reviews`; extend
   the existing homepage template and shared CSS without removing its
@@ -101,8 +103,8 @@ adds one optional image only when `DJANGO_DEBUG=true`; see
   same-timestamp ties.
 - Timestamps use the project’s configured `America/Los_Angeles` timezone and
   are rendered in a reader-friendly local date-and-time format.
-- Reviews are anonymous: `reviewer_name` is self-entered text, not an account
-  identity.
+- `reviewer_name` remains self-entered display text, not an account identity;
+  submission access still requires an eligible signed-in user.
 - No new dependencies, APIs, uploads, or authentication flow are needed for
   this MVP.
 - This is the initial reviews schema; no pre-existing review ratings are

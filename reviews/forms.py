@@ -47,7 +47,11 @@ class ReviewForm(forms.ModelForm):
 
     def clean_dish_name(self):
         dish_name = self.cleaned_data["dish_name"]
-        self.matched_menu_item = MenuItem.objects.filter(name__iexact=dish_name).first()
+        self.matched_menu_item = (
+            MenuItem.objects.select_related("food_item")
+            .filter(food_item__name__iexact=dish_name)
+            .first()
+        )
         return dish_name
 
     def save(self, commit: bool = True):

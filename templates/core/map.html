@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Menu | Campus Cuisines{% endblock %}
 
@@ -10,8 +11,8 @@
       <ol class="review-list" aria-label="Currently available menu items">
         {% for menu_item in menu_items %}
           <li class="review">
-            <h2>{{ menu_item.display_name }}</h2>
-            {% if menu_item.display_description %}<p>{{ menu_item.display_description }}</p>{% endif %}
+            <h2>{{ menu_item.food_item.name }}</h2>
+            {% if menu_item.food_item.description %}<p>{{ menu_item.food_item.description }}</p>{% endif %}
             <p class="form-help">Available {{ menu_item.available_from|time:"g:i A" }}–{{ menu_item.available_until|time:"g:i A" }}</p>
           </li>
         {% endfor %}
@@ -21,24 +22,92 @@
     {% endif %}
   </section>
 
-  <section class="page-section" aria-labelledby="food-item-heading">
-    <p class="eyebrow">Help grow the catalog</p>
-    <h2 id="food-item-heading">Suggest a food item</h2>
-    {% if user.is_authenticated %}
-      <form method="post" class="review-form">
-        {% csrf_token %}
-        {{ form.non_field_errors }}
-        {% for field in form %}
-          <div class="form-field">
-            {{ field.label_tag }}
-            {{ field }}
-            {{ field.errors }}
-          </div>
-        {% endfor %}
-        <button type="submit">Submit food item</button>
-      </form>
-    {% else %}
-      <p class="intro">Sign in with your campus account to suggest a food item.</p>
-    {% endif %}
-  </section>
+  {% if user.is_authenticated %}
+      <button
+        class="reviews-section__action"
+        type="button"
+        data-food-item-dialog-open
+        aria-haspopup="dialog"
+        aria-controls="food-item-dialog"
+      >Suggest a food item</button>
+      <dialog
+        id="food-item-dialog"
+        class="review-dialog"
+        aria-labelledby="food-item-form-heading"
+        {% if form.errors %}data-open-on-load{% endif %}
+      >
+        <div class="review-dialog__header">
+          <h2 id="food-item-form-heading">Suggest a food item</h2>
+          <button type="button" class="dialog-close" data-food-item-dialog-close aria-label="Close food item form">×</button>
+        </div>
+        <form method="post" class="review-form">
+          {% csrf_token %}
+          {{ form.non_field_errors }}
+          {% for field in form %}
+            {% if field.name != "tags" and field.name != "meal_period" %}
+              <div class="form-field">
+                {{ field.label_tag }}
+                {{ field }}
+                {{ field.errors }}
+              </div>
+            {% endif %}
+          {% endfor %}
+          <fieldset class="form-field meal-period-picker">
+            <legend>{{ form.meal_period.label }}</legend>
+            <div class="meal-period-picker__choices">
+              {% for choice in form.meal_period %}
+                <label
+                  class="meal-period-picker__choice{% if choice.data.value == 'brunch' or choice.data.value == 'lunch_dinner' %} meal-period-picker__choice--combined{% endif %}"
+                  for="{{ choice.id_for_label }}"
+                >
+                  {{ choice.tag }}
+                  <span>{{ choice.choice_label }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            {{ form.meal_period.errors }}
+          </fieldset>
+          <fieldset class="form-field tag-field">
+            <legend>{{ form.tags.label }}</legend>
+            <details class="tag-dropdown"{% if form.is_bound and form.errors %} open{% endif %}>
+              <summary class="tag-dropdown__summary">
+                <span data-tags-summary="{{ form.selected_tag_ids|length }} tag{{ form.selected_tag_ids|length|pluralize }} selected">
+                  {{ form.selected_tag_ids|length }} tag{{ form.selected_tag_ids|length|pluralize }} selected
+                </span>
+              </summary>
+              <div class="tag-dropdown__options">
+                {% for group in form.tag_groups %}
+                  <section class="tag-dropdown__group" aria-labelledby="food-item-tag-category-{{ forloop.counter }}">
+                    <h3 class="tag-dropdown__category" id="food-item-tag-category-{{ forloop.counter }}">{{ group.name }}</h3>
+                    {% for tag in group.tags %}
+                      <label class="tag-dropdown__option" for="id_tags_{{ tag.pk }}">
+                        <input
+                          id="id_tags_{{ tag.pk }}"
+                          name="tags"
+                          type="checkbox"
+                          value="{{ tag.pk }}"
+                          {% if tag.pk|stringformat:"s" in form.selected_tag_ids %}checked{% endif %}
+                        >
+                        <span>{{ tag.name }}</span>
+                      </label>
+                    {% endfor %}
+                  </section>
+                {% empty %}
+                  <p class="form-help">No tags are available yet.</p>
+                {% endfor %}
+              </div>
+            </details>
+            {{ form.tags.errors }}
+          </fieldset>
+          <button type="submit">Submit food item</button>
+        </form>
+      </dialog>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  {% if user.is_authenticated %}
+    <script src="{% static 'core/tag-dropdown.js' %}"></script>
+    <script src="{% static 'core/food-item-dialog.js' %}"></script>
+  {% endif %}
 {% endblock %}
