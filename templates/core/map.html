@@ -56,7 +56,10 @@
             <legend>{{ form.meal_period.label }}</legend>
             <div class="meal-period-picker__choices">
               {% for choice in form.meal_period %}
-                <label class="meal-period-picker__choice" for="{{ choice.id_for_label }}">
+                <label
+                  class="meal-period-picker__choice{% if choice.data.value == 'brunch' or choice.data.value == 'lunch_dinner' %} meal-period-picker__choice--combined{% endif %}"
+                  for="{{ choice.id_for_label }}"
+                >
                   {{ choice.tag }}
                   <span>{{ choice.choice_label }}</span>
                 </label>
