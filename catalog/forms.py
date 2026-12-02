@@ -10,11 +10,13 @@ MEAL_PERIOD_CHOICES = [
     ("breakfast", "Breakfast"),
     ("lunch", "Lunch"),
     ("dinner", "Dinner"),
+    ("all_day", "All day"),
 ]
 MEAL_PERIOD_SCHEDULES = {
     "breakfast": (time(7, 30), time(11)),
     "lunch": (time(11), time(16)),
     "dinner": (time(16), time(22)),
+    "all_day": (time(7, 30), time(22)),
 }
 
 

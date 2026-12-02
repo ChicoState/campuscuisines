@@ -186,6 +186,7 @@ def test_food_item_form_shows_station_meal_and_current_date(client) -> None:
     assert 'value="breakfast"' in content
     assert 'value="lunch"' in content
     assert 'value="dinner"' in content
+    assert 'value="all_day"' in content
     assert f'value="{timezone.localdate():%Y-%m-%d}"' in content
     assert 'placeholder="(optional)"' in content
 
@@ -283,6 +284,7 @@ def test_eligible_user_can_submit_a_food_item_from_menu(client) -> None:
         ("breakfast", "07:30:00", "11:00:00"),
         ("lunch", "11:00:00", "16:00:00"),
         ("dinner", "16:00:00", "22:00:00"),
+        ("all_day", "07:30:00", "22:00:00"),
     ],
 )
 def test_food_item_submission_schedules_the_selected_meal_period(

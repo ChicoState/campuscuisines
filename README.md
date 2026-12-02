@@ -172,6 +172,7 @@ current project-local date, and one meal period:
 - Breakfast: 7:30 AM–11:00 AM
 - Lunch: 11:00 AM–4:00 PM
 - Dinner: 4:00 PM–10:00 PM
+- All day: 7:30 AM–10:00 PM
 
 One valid submission creates the FoodItem and an inactive MenuItem draft in a single
 transaction. Staff can edit stations and menu schedules in Django admin, then use

@@ -18,8 +18,9 @@ This feature uses two related catalog models:
   past offerings form a menu history.
 - FoodItem submissions from the Menu page create both the reusable FoodItem and
   an inactive MenuItem draft. The submission's meal period selects a fixed
-  same-day window: breakfast (7:30–11:00), lunch (11:00–16:00), or dinner
-  (16:00–22:00). The date defaults to the current project-local date.
+  same-day window: breakfast (7:30–11:00), lunch (11:00–16:00), dinner
+  (16:00–22:00), or all day (7:30–22:00). The date defaults to the current
+  project-local date.
 
 The access levels are `public` for reading the current menu, `authenticated`
 for submitting a FoodItem, and `staff/admin` for scheduling or editing menu
