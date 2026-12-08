@@ -6,9 +6,9 @@ custom user model, and a reusable private image-asset workflow. The Menu page
 publishes scheduled `MenuItem` records backed by reusable `FoodItem` records;
 eligible signed-in users can submit a FoodItem and an inactive MenuItem draft. Staff
 maintain stations and activate scheduled menu entries in Django admin. The Reviews
-page provides a public review feed; eligible signed-in users can submit a dish name,
-reviewer name, whole-star rating, and review. Explicit local debug mode also permits
-one optional image per review.
+page provides a public review feed. Eligible signed-in users can select a dish from
+today's active menu and submit a whole-star rating and review under their account
+username. Explicit local debug mode also permits one optional image per review.
 The application also provides Google-only Chico State accounts. Anyone can browse
 published content; only an eligible, verified `@csuchico.edu` Google identity can
 publish reviews or upload images.
@@ -283,12 +283,13 @@ Django admin.
 The Reviews page contains the review form and newest-first feed. The homepage retains
 the welcome content and a concise review preview. A review requires:
 
-- Dish name (up to 100 characters)
-- Reviewer name (up to 50 characters)
+- A dish from today's active menu
 - A whole 1–5 star rating: Bad, Mediocre, Fine, Good, or Amazing
 - Review text (up to 500 characters)
 
-Eligible authenticated users can publish reviews immediately; reviews are public.
+Eligible authenticated users can publish reviews immediately. Each new review
+links to its author's account, and the public feed displays their current username.
+The review feed's tag filter uses the tags of the food item linked to each review.
 With `DJANGO_DEBUG=true`, an optional JPEG, PNG, or WebP image can be selected from
 the authenticated review form; it is automatically described as `Photo of <dish name>`
 and displayed with the review. This deliberately small review MVP does not include

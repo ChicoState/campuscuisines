@@ -1,26 +1,29 @@
 import pytest
 
-from reviews.models import Review, Tag, TagCategory
+from catalog.models import FoodItem, MenuItem, Tag, TagCategory
+from reviews.models import Review
 
 pytestmark = pytest.mark.django_db
 
 
 def create_review(dish_name: str, tags: list[Tag]) -> Review:
-    review = Review.objects.create(
+    food_item = FoodItem.objects.create(name=dish_name)
+    food_item.tags.set(tags)
+    return Review.objects.create(
         dish_name=dish_name,
-        reviewer_name="Avery",
+        menu_item=MenuItem.objects.create(food_item=food_item),
         rating=4,
         text=f"Review of {dish_name}",
     )
-    review.tags.set(tags)
-    return review
 
 
-def test_home_filters_reviews_by_selected_tag(client) -> None:
+def test_reviews_filter_by_selected_food_item_tag(client) -> None:
     category = TagCategory.objects.create(name="Dietary")
     vegetarian = Tag.objects.create(category=category, name="Vegetarian")
-    create_review("Veggie bowl", [vegetarian])
+    create_review("Veggie bowl", [])
     create_review("Chicken bowl", [])
+    Review.objects.create(dish_name="Unlinked dish", rating=4, text="Older review")
+    FoodItem.objects.get(name="Veggie bowl").tags.add(vegetarian)
 
     response = client.get("/reviews/", {"review_tag": str(vegetarian.pk)})
 
@@ -28,6 +31,7 @@ def test_home_filters_reviews_by_selected_tag(client) -> None:
     content = response.content.decode()
     assert "Veggie bowl" in content
     assert "Chicken bowl" not in content
+    assert "Unlinked dish" not in content
     assert 'class="tag-dropdown review-filter__dropdown"' in content
     assert "Filter reviews by tag" in content
     selected_tag_html = content.split(f'id="review-tag-{vegetarian.pk}"', 1)[1]
@@ -35,7 +39,7 @@ def test_home_filters_reviews_by_selected_tag(client) -> None:
     assert "checked" in selected_tag_html[:220]
 
 
-def test_home_ignores_unknown_review_tag_filter(client) -> None:
+def test_reviews_ignore_unknown_tag_filter(client) -> None:
     create_review("Chicken bowl", [])
 
     response = client.get("/reviews/", {"review_tag": "not-a-tag"})
