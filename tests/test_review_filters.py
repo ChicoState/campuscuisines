@@ -1,22 +1,21 @@
 import pytest
-from django.utils import timezone
 
+from catalog.models import FoodItem, MenuItem, Tag, TagCategory
 from reviews.filters import filter_reviews_by_tags
-from reviews.models import Review, Tag, TagCategory
+from reviews.models import Review
 
 pytestmark = pytest.mark.django_db
 
 
 def make_review(dish_name: str, tags: list[Tag]) -> Review:
-    review = Review.objects.create(
+    food_item = FoodItem.objects.create(name=dish_name)
+    food_item.tags.set(tags)
+    return Review.objects.create(
         dish_name=dish_name,
-        reviewer_name="Avery",
+        menu_item=MenuItem.objects.create(food_item=food_item),
         rating=4,
         text=f"Review of {dish_name}",
-        created_at=timezone.now(),
     )
-    review.tags.set(tags)
-    return review
 
 
 def test_review_filter_matches_any_selected_tag_within_one_category() -> None:

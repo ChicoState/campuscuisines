@@ -8,13 +8,13 @@ from django.contrib.sessions.backends.db import SessionStore
 from django.test import override_settings
 from django.urls import reverse
 from django.utils.crypto import get_random_string
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import FilePayload, expect, sync_playwright
 
 from accounts.models import User
 from announcements.models import Announcement
-from catalog.models import FoodItem, MenuItem
+from catalog.models import Tag, TagCategory
 from core.models import ImageAsset
-from reviews.models import Report, Review, Tag, TagCategory
+from reviews.models import Report, Review
 
 TEST_STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
@@ -106,7 +106,7 @@ def test_sign_in_opens_a_dialog_and_preserves_the_page(live_server) -> None:
     os.getenv("RUN_BROWSER_TESTS") != "true",
     reason="Set RUN_BROWSER_TESTS=true after installing Chromium.",
 )
-def test_homepage_renders_in_chromium(live_server, client) -> None:
+def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> None:
     user = User.objects.create_user(
         username="browser-student",
         email="browser-student@csuchico.edu",
@@ -125,9 +125,7 @@ def test_homepage_renders_in_chromium(live_server, client) -> None:
     spicy = Tag.objects.create(  # type: ignore[reportAttributeAccessIssue]
         category=dietary_category, name="Spicy"
     )
-    menu_item = MenuItem.objects.create(
-        food_item=FoodItem.objects.create(name="Mushroom ramen")
-    )
+    todays_menu_item.food_item.tags.add(vegetarian, spicy)
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -167,9 +165,12 @@ def test_homepage_renders_in_chromium(live_server, client) -> None:
         page.get_by_role("link", name="Reviews", exact=True).click()
         page.wait_for_load_state("networkidle")
         page.get_by_role("button", name="Make a review").click()
-        page.get_by_label("Dish name").fill("Mushroom ramen")
-        expect(page.locator("#menu-item-suggestions option")).to_have_count(1)
-        page.get_by_label("Your name").fill("Avery")
+        dish = page.get_by_role("combobox", name="Dish")
+        expect(dish.get_by_role("option")).to_have_count(2)
+        expect(dish.get_by_role("option", name="Mushroom ramen")).to_have_count(1)
+        dish.select_option(str(todays_menu_item.pk))
+        expect(page.get_by_label("Your name")).to_have_count(0)
+        expect(page.locator(".review-form .tag-dropdown")).to_have_count(0)
         expect(page.get_by_role("radio")).to_have_count(5)
         stars = page.locator(".rating-picker__star")
         expect(stars).to_have_count(5)
@@ -184,21 +185,8 @@ def test_homepage_renders_in_chromium(live_server, client) -> None:
         )
         expect(page.locator(".rating-picker__star--filled")).to_have_count(4)
         page.get_by_label("Your review").fill("Warm, savory, and excellent.")
-        tag_dropdown = page.locator(".review-form .tag-dropdown")
-        tag_dropdown.locator("summary").click()
-        vegetarian_tag = tag_dropdown.get_by_label("Vegetarian")
-        spicy_tag = tag_dropdown.get_by_label("Spicy")
-        vegetarian_tag.check()
-        spicy_tag.check()
-        expect(tag_dropdown.locator("[data-tags-summary]")).to_have_text(
-            "2 tags selected"
-        )
-        tag_dropdown.locator("summary").click()
-        expect(tag_dropdown).not_to_have_attribute("open", "")
-        tag_dropdown.locator("summary").click()
-        expect(vegetarian_tag).to_be_checked()
-        expect(spicy_tag).to_be_checked()
-        page.get_by_role("button", name="Close review form").click()
+        page.get_by_role("button", name="Publish review").click()
+        expect(page.get_by_role("heading", name="Mushroom ramen")).to_be_visible()
         review_filter = page.locator(".review-filter__dropdown")
         filter_box = review_filter.bounding_box()
         filter_actions_box = page.locator(".review-filter__actions").bounding_box()
@@ -207,11 +195,14 @@ def test_homepage_renders_in_chromium(live_server, client) -> None:
         assert filter_actions_box["y"] < filter_box["y"] + filter_box["height"]
         expect(review_filter.locator("summary")).to_contain_text("0 tags selected")
         review_filter.locator("summary").click()
-        expect(review_filter.get_by_label("Vegetarian")).to_be_visible()
-        review_filter.locator("summary").click()
-        page.get_by_role("button", name="Make a review").click()
-        page.get_by_role("button", name="Publish review").click()
+        review_filter.get_by_label("Vegetarian").check()
+        review_filter.get_by_label("Spicy").check()
+        expect(review_filter.locator("summary")).to_contain_text("2 tags selected")
+        page.get_by_role("button", name="Apply filters").click()
         expect(page.get_by_role("heading", name="Mushroom ramen")).to_be_visible()
+        expect(
+            page.get_by_text("Reviewed by browser-student", exact=True)
+        ).to_be_visible()
         expect(page.locator(".review__rating")).to_contain_text("4 out of 5 stars")
         expect(page.locator(".review__rating")).not_to_contain_text("Good")
         expect(page.locator(".review time")).to_be_visible()
@@ -221,8 +212,7 @@ def test_homepage_renders_in_chromium(live_server, client) -> None:
         browser.close()
 
     review = Review.objects.get()  # type: ignore[reportAttributeAccessIssue]
-    assert list(review.tags.all()) == [spicy, vegetarian]
-    assert review.menu_item == menu_item
+    assert review.menu_item == todays_menu_item
 
 
 @pytest.mark.browser
@@ -321,7 +311,6 @@ def test_report_dialog_requires_confirmation_and_is_hidden_when_logged_out(
 ) -> None:
     review = Review.objects.create(
         dish_name="Mushroom ramen",
-        reviewer_name="Avery",
         rating=4,
         text="Warm, savory, and excellent.",
     )
@@ -406,7 +395,7 @@ def test_report_dialog_requires_confirmation_and_is_hidden_when_logged_out(
 )
 @override_settings(DEBUG=True, STORAGES=TEST_STORAGES)
 def test_review_form_uploads_and_renders_an_image_in_chromium(
-    live_server, client, monkeypatch: pytest.MonkeyPatch
+    live_server, client, monkeypatch: pytest.MonkeyPatch, todays_menu_item
 ) -> None:
     user = User.objects.create_user(
         username="browser-image-student",
@@ -443,17 +432,50 @@ def test_review_form_uploads_and_renders_an_image_in_chromium(
 
         page.goto(f"{live_server.url}/reviews/", wait_until="networkidle")
         page.get_by_role("button", name="Make a review").click()
-        page.get_by_label("Dish name").fill("Mushroom ramen")
-        page.get_by_label("Your name").fill("Avery")
+        page.get_by_role("combobox", name="Dish").select_option(
+            str(todays_menu_item.pk)
+        )
         page.get_by_label("4 out of 5 stars — Good").click()
         page.get_by_label("Your review").fill("Warm, savory, and excellent.")
-        page.get_by_label("Add an image (optional)").set_input_files(
-            {
-                "name": "ramen.png",
-                "mimeType": "image/png",
-                "buffer": ONE_PIXEL_PNG,
-            }
+        photo_picker = page.get_by_role("group", name="Add a photo (optional)")
+        upload = photo_picker.get_by_label("Browse", exact=True)
+        camera = photo_picker.get_by_label("Camera", exact=True)
+        filename = photo_picker.get_by_role("status")
+        expect(filename).to_have_text("No photo selected")
+        for photo_input in (upload, camera):
+            expect(photo_input).to_be_visible()
+            expect(photo_input).to_have_attribute(
+                "accept", "image/jpeg,image/png,image/webp"
+            )
+            assert photo_input.get_attribute("hidden") is None
+        assert upload.get_attribute("capture") is None
+        expect(camera).to_have_attribute("capture", "environment")
+        expect(photo_picker).to_have_accessible_description(
+            "JPEG, PNG, or WebP. The image will appear with your review."
         )
+        page.set_viewport_size({"width": 1024, "height": 720})
+        upload_box = upload.bounding_box()
+        camera_box = camera.bounding_box()
+        assert upload_box is not None and camera_box is not None
+        assert upload_box["y"] == camera_box["y"]
+        assert upload_box["x"] < camera_box["x"]
+        page.set_viewport_size({"width": 320, "height": 720})
+
+        photo: FilePayload = {
+            "name": "ramen.png",
+            "mimeType": "image/png",
+            "buffer": ONE_PIXEL_PNG,
+        }
+        with page.expect_file_chooser() as browse_chooser:
+            photo_picker.get_by_text("Browse", exact=True).click()
+        browse_chooser.value.set_files(photo)
+        expect(filename).to_have_text("ramen.png")
+
+        with page.expect_file_chooser() as camera_chooser:
+            camera.press("Space")
+        camera_chooser.value.set_files({**photo, "name": "camera-photo.png"})
+        expect(filename).to_have_text("camera-photo.png")
+        expect(upload).to_have_value("")
         page.get_by_role("button", name="Publish review").click()
 
         image = page.get_by_role("img", name="Photo of Mushroom ramen")

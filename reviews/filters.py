@@ -17,4 +17,6 @@ def filter_reviews_by_tags(
 def filter_reviews_by_selected_tag_ids(
     reviews: QuerySet[Review], selected_tag_ids: set[int]
 ) -> QuerySet[Review]:
-    return filter_tagged_queryset(reviews, selected_tag_ids)
+    return filter_tagged_queryset(
+        reviews, selected_tag_ids, relation_name="menu_item__food_item__tags"
+    )

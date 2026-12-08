@@ -24,13 +24,13 @@ class ReviewAdmin(admin.ModelAdmin):
     list_display = (
         "dish_name",
         "menu_item",
-        "reviewer_name",
+        "reviewer",
         "rating_label",
         "created_at",
     )
     list_filter = ("menu_item", "created_at")
-    search_fields = ("dish_name", "reviewer_name", "text")
-    list_select_related = ("menu_item",)
+    search_fields = ("dish_name", "reviewer__username", "text")
+    list_select_related = ("menu_item", "reviewer")
     ordering = ("-created_at", "-id")
 
 

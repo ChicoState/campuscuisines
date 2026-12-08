@@ -27,9 +27,12 @@ flows exist.
   rather than a generic relation or a field on `ImageAsset`. A database uniqueness
   constraint permits one association per review now; removing that constraint and
   adding ordering later permits multiple images without moving the relationship.
-- The upload control uses the review form's multipart submission. It is presented as
-  an "Add image" button that opens the native file picker.
-- The selected file is the only image field shown to the reviewer. The server sets
+- The **authenticated** review form groups **Browse** and **Camera** in one
+  upload box with a shared filename. Browse opens the native file picker, and
+  Camera requests the rear camera on supporting devices. Both inputs suggest
+  JPEG, PNG, and WebP. The most recent selection replaces the previous file,
+  and the server rejects submissions with files from both inputs.
+- The server sets
   `ImageAsset.alt_text` to `Photo of <dish name>` and leaves `caption` empty.
 - Image attachment is available only with `DJANGO_DEBUG=true`. In non-debug mode,
   the homepage must reject any submitted image file and must not create an image
