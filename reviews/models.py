@@ -14,6 +14,13 @@ __all__ = ["Report", "Review", "ReviewImage", "Tag", "TagCategory"]
 class Review(models.Model):
     objects: models.Manager
 
+    station = models.ForeignKey(
+        "catalog.Station",
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="reviews",
+    )
     menu_item = models.ForeignKey(
         "catalog.MenuItem",
         blank=True,

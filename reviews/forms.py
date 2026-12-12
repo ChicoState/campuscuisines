@@ -1,8 +1,9 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Case, F, IntegerField, When
 
 from catalog.filters import get_tag_groups
-from catalog.models import MenuItem, Tag
+from catalog.models import MenuItem, Station, Tag
 from core.validators import validate_raster_image
 
 from .models import Report, Review
@@ -17,6 +18,12 @@ RATING_CHOICES = [
 
 
 class ReviewForm(forms.ModelForm):
+    station = forms.ModelChoiceField(
+        queryset=Station.objects.order_by("name"),
+        required=False,
+        empty_label="Select a station (optional)",
+        label="Station",
+    )
     tags = forms.ModelMultipleChoiceField(
         queryset=Tag.objects.none(),
         required=False,
@@ -45,18 +52,39 @@ class ReviewForm(forms.ModelForm):
             if str(tag.pk) in selected_tag_ids
         }
 
-    def clean_dish_name(self):
-        dish_name = self.cleaned_data["dish_name"]
-        self.matched_menu_item = (
-            MenuItem.objects.select_related("food_item")
-            .filter(food_item__name__iexact=dish_name)
-            .first()
-        )
-        return dish_name
+    def clean(self):
+        cleaned_data = super().clean()
+        dish_name = cleaned_data.get("dish_name")
+        selected_station = cleaned_data.get("station")
+        if dish_name:
+            whens = []
+            if selected_station is not None:
+                whens.append(When(station=selected_station, then=0))
+            whens.append(When(station__isnull=False, then=1))
+            self.matched_menu_item = (
+                MenuItem.objects.select_related("food_item", "station")
+                .filter(food_item__name__iexact=dish_name)
+                .order_by(
+                    Case(*whens, default=2, output_field=IntegerField()),
+                    "-is_active",
+                    F("available_on").desc(nulls_last=True),
+                    "-id",
+                )
+                .first()
+            )
+        else:
+            self.matched_menu_item = None
+        return cleaned_data
 
     def save(self, commit: bool = True):
         review = super().save(commit=False)
         review.menu_item = self.matched_menu_item
+        if (
+            review.station is None
+            and self.matched_menu_item is not None
+            and self.matched_menu_item.station is not None
+        ):
+            review.station = self.matched_menu_item.station
         if commit:
             review.save()
             self.save_m2m()
@@ -75,7 +103,7 @@ class ReviewForm(forms.ModelForm):
 
     class Meta:
         model = Review
-        fields = ["dish_name", "reviewer_name", "rating", "text", "tags"]
+        fields = ["station", "dish_name", "reviewer_name", "rating", "text", "tags"]
         widgets = {
             "dish_name": forms.TextInput(
                 attrs={

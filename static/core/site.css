@@ -783,8 +783,24 @@ button {
   margin-top: var(--space-6);
 }
 
+.review-filter__station {
+  flex: 1 1 11rem;
+}
+
+.review-filter__select {
+  width: 100%;
+  border: 1px solid #82918a;
+  border-radius: 0.25rem;
+  background: white;
+  padding: var(--space-3);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .review-filter__dropdown {
-  flex: 1 1 24rem;
+  flex: 1 1 16rem;
   width: auto;
   max-width: none;
 }
@@ -804,8 +820,40 @@ button {
 }
 
 .review-filter + .review-list,
+.review-filter + .station-review-groups,
 .review-filter + .empty-state {
   margin-top: var(--space-6);
+}
+
+.station-review-groups {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.station-review-group__heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 0.125rem solid var(--color-brand);
+}
+
+.station-review-group__title {
+  margin: 0;
+  color: var(--color-brand);
+  font-size: 1.25rem;
+}
+
+.station-review-group__count {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.station-review-group .review-list {
+  margin-top: var(--space-4);
 }
 
 .review-list {
@@ -832,10 +880,15 @@ button {
 }
 
 .review h3,
+.review h4,
 .review__heading p,
 .review__text,
 .review time {
   margin: 0;
+}
+
+.review h4 {
+  font-size: 1.125rem;
 }
 
 .review__heading p,
@@ -985,6 +1038,7 @@ button {
     font-size: 1.75rem;
   }
 
+  .review-filter__station,
   .review-filter__actions {
     width: 100%;
   }

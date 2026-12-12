@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from accounts.models import User
 from announcements.models import Announcement
-from catalog.models import FoodItem, MenuItem
+from catalog.models import FoodItem, MenuItem, Station
 from core.models import ImageAsset
 from reviews.models import Report, Review, Tag, TagCategory
 
@@ -556,3 +556,139 @@ def test_owner_can_render_an_unpublished_image_in_chromium(
         expect(page.get_by_role("img", name="A campus meal")).to_be_visible()
         assert not console_errors
         browser.close()
+
+
+@pytest.mark.browser
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    os.getenv("RUN_BROWSER_TESTS") != "true",
+    reason="Set RUN_BROWSER_TESTS=true after installing Chromium.",
+)
+def test_reviews_page_separates_and_filters_reviews_by_station(live_server) -> None:
+    grill = Station.objects.create(name="Grill")
+    wok = Station.objects.create(name="Wok Bar")
+    grill_item = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Black bean burger"), station=grill
+    )
+    wok_item = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Tofu stir fry"), station=wok
+    )
+    Review.objects.create(
+        menu_item=grill_item,
+        dish_name="Black bean burger",
+        reviewer_name="Avery",
+        rating=5,
+        text="Charred and flavorful.",
+    )
+    Review.objects.create(
+        menu_item=wok_item,
+        dish_name="Tofu stir fry",
+        reviewer_name="Jordan",
+        rating=4,
+        text="Crisp vegetables and rich sauce.",
+    )
+    Review.objects.create(
+        dish_name="Pop-up cookie",
+        reviewer_name="Sam",
+        rating=4,
+        text="Warm out of the oven.",
+    )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        console_errors: list[str] = []
+        page.on(
+            "console",
+            lambda message: (
+                console_errors.append(message.text) if message.type == "error" else None
+            ),
+        )
+
+        page.goto(f"{live_server.url}/reviews/", wait_until="networkidle")
+        expect(page.get_by_role("heading", name="Grill", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Other", exact=True)).to_be_visible()
+
+        page.get_by_label("Filter reviews by station").select_option(str(grill.pk))
+        page.get_by_role("button", name="Apply filters").click()
+        page.wait_for_load_state("networkidle")
+
+        expect(page.get_by_role("heading", name="Grill", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Black bean burger")).to_be_visible()
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_have_count(0)
+        expect(page.get_by_role("heading", name="Other", exact=True)).to_have_count(0)
+
+        page.set_viewport_size({"width": 320, "height": 720})
+        assert page.locator(".review-filter__select").evaluate(
+            "el => el.getBoundingClientRect().right <= window.innerWidth"
+        )
+
+        page.get_by_role("link", name="Clear filters").click()
+        page.wait_for_load_state("networkidle")
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_be_visible()
+        assert not console_errors
+        browser.close()
+
+
+@pytest.mark.browser
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    os.getenv("RUN_BROWSER_TESTS") != "true",
+    reason="Set RUN_BROWSER_TESTS=true after installing Chromium.",
+)
+def test_review_form_station_selector_appears_above_dish_name_and_groups_submission(
+    live_server, client
+) -> None:
+    wok = Station.objects.create(name="Wok Bar")
+    user = User.objects.create_user(
+        username="station-form-student",
+        email="station-form-student@csuchico.edu",
+        password="unused",
+    )
+    client.force_login(user)
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context()
+        context.add_cookies(
+            [
+                {
+                    "name": "sessionid",
+                    "value": client.cookies["sessionid"].value,
+                    "url": live_server.url,
+                }
+            ]
+        )
+        page = context.new_page()
+        console_errors: list[str] = []
+        page.on(
+            "console",
+            lambda message: (
+                console_errors.append(message.text) if message.type == "error" else None
+            ),
+        )
+
+        page.goto(f"{live_server.url}/reviews/", wait_until="networkidle")
+        page.get_by_role("button", name="Make a review").click()
+        station_box = page.get_by_label("Station", exact=True).bounding_box()
+        dish_box = page.get_by_label("Dish name").bounding_box()
+        assert station_box is not None
+        assert dish_box is not None
+        assert station_box["y"] < dish_box["y"]
+
+        page.get_by_label("Station", exact=True).select_option(str(wok.pk))
+        page.get_by_label("Dish name").fill("Sesame noodles")
+        page.get_by_label("Your name").fill("Avery")
+        page.get_by_label("5 out of 5 stars — Amazing").click()
+        page.get_by_label("Your review").fill("Great sauce and noodles.")
+        page.get_by_role("button", name="Publish review").click()
+
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Sesame noodles")).to_be_visible()
+        assert not console_errors
+        context.close()
+        browser.close()
+
+    review = Review.objects.get()
+    assert review.station == wok

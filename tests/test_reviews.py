@@ -2,7 +2,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 
-from catalog.models import FoodItem, MenuItem
+from catalog.models import FoodItem, MenuItem, Station
 from reviews.forms import RATING_CHOICES, ReviewForm
 from reviews.models import Review, Tag, TagCategory
 
@@ -66,6 +66,109 @@ def test_review_form_links_a_matching_menu_item() -> None:
     review = form.save()
 
     assert review.menu_item == menu_item
+
+
+def test_review_form_prefers_menu_item_with_station_when_matching_dish_name() -> None:
+    food_item = FoodItem.objects.create(name="Vegetarian pad thai")
+    MenuItem.objects.create(food_item=food_item, station=None)
+    station = Station.objects.create(name="Wok Station")
+    stationed_item = MenuItem.objects.create(food_item=food_item, station=station)
+
+    form = ReviewForm(
+        data={
+            "dish_name": "vegetarian pad thai",
+            "reviewer_name": "Avery",
+            "rating": 5,
+            "text": "Great texture and flavor.",
+        }
+    )
+
+    assert form.is_valid()
+    review = form.save()
+
+    assert review.menu_item == stationed_item
+    assert review.station == station
+
+
+def test_review_form_saves_selected_station_without_matching_menu_item() -> None:
+    station = Station.objects.create(name="Pasta Bar")
+
+    form = ReviewForm(
+        data={
+            "station": str(station.pk),
+            "dish_name": "Custom penne",
+            "reviewer_name": "Avery",
+            "rating": 4,
+            "text": "Rich marinara sauce.",
+        }
+    )
+
+    assert form.is_valid()
+    review = form.save()
+
+    assert review.station == station
+    assert review.menu_item is None
+
+
+def test_review_form_prefers_menu_item_matching_selected_station() -> None:
+    food_item = FoodItem.objects.create(name="Taco bowl")
+    grill = Station.objects.create(name="Grill")
+    taqueria = Station.objects.create(name="Taqueria")
+    MenuItem.objects.create(food_item=food_item, station=grill)
+    taqueria_item = MenuItem.objects.create(food_item=food_item, station=taqueria)
+
+    form = ReviewForm(
+        data={
+            "station": str(taqueria.pk),
+            "dish_name": "Taco bowl",
+            "reviewer_name": "Avery",
+            "rating": 5,
+            "text": "Fresh salsa.",
+        }
+    )
+
+    assert form.is_valid()
+    review = form.save()
+
+    assert review.station == taqueria
+    assert review.menu_item == taqueria_item
+
+
+def test_review_form_populates_station_from_matched_menu_item_when_omitted() -> None:
+    station = Station.objects.create(name="Bakery")
+    food_item = FoodItem.objects.create(name="Blueberry muffin")
+    menu_item = MenuItem.objects.create(food_item=food_item, station=station)
+
+    form = ReviewForm(
+        data={
+            "dish_name": "Blueberry muffin",
+            "reviewer_name": "Avery",
+            "rating": 5,
+            "text": "Soft and warm.",
+        }
+    )
+
+    assert form.is_valid()
+    review = form.save()
+
+    assert review.menu_item == menu_item
+    assert review.station == station
+
+
+def test_review_form_rejects_unknown_station() -> None:
+    form = ReviewForm(
+        data={
+            "station": "999999",
+            "dish_name": "Tacos",
+            "reviewer_name": "Avery",
+            "rating": 4,
+            "text": "Great.",
+        }
+    )
+
+    assert not form.is_valid()
+    assert form.errors is not None
+    assert "station" in form.errors
 
 
 def test_review_form_allows_a_dish_without_a_matching_menu_item() -> None:

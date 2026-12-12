@@ -2,6 +2,11 @@ from django.db import migrations, models
 from django.db.models import deletion
 
 
+def _flush_deferred_constraints(schema_editor) -> None:
+    if schema_editor.connection.vendor == "postgresql":
+        schema_editor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+
 def move_legacy_menu_items(apps, schema_editor):
     FoodItem = apps.get_model("catalog", "FoodItem")
     MenuItem = apps.get_model("catalog", "MenuItem")
@@ -20,6 +25,7 @@ def move_legacy_menu_items(apps, schema_editor):
         )
         menu_item.food_item_id = food_item.pk
         menu_item.save(update_fields=["food_item"])
+    _flush_deferred_constraints(schema_editor)
 
 
 def restore_legacy_menu_item_fields(apps, schema_editor):
@@ -28,6 +34,7 @@ def restore_legacy_menu_item_fields(apps, schema_editor):
         menu_item.name = menu_item.food_item.name
         menu_item.description = menu_item.food_item.description
         menu_item.save(update_fields=["name", "description"])
+    _flush_deferred_constraints(schema_editor)
 
 
 class Migration(migrations.Migration):

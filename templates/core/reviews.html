@@ -19,6 +19,11 @@
         {% csrf_token %}
         {{ form.non_field_errors }}
         <div class="form-field">
+          <label for="{{ form.station.id_for_label }}">{{ form.station.label }}</label>
+          {{ form.station }}
+          {{ form.station.errors }}
+        </div>
+        <div class="form-field">
           <label for="{{ form.dish_name.id_for_label }}">{{ form.dish_name.label }}</label>
           {{ form.dish_name }}
           <datalist id="menu-item-suggestions">
@@ -107,7 +112,16 @@
       <p class="eyebrow">Fresh from campus</p>
       <h2 id="review-feed-heading">Recent reviews</h2>
     </div>
-    <form method="get" class="review-filter" aria-label="Filter reviews by tag">
+    <form method="get" class="review-filter" aria-label="Filter reviews">
+      <div class="review-filter__station">
+        <label for="review-station-filter" class="visually-hidden">Filter reviews by station</label>
+        <select id="review-station-filter" name="review_station" class="review-filter__select">
+          <option value="">All stations</option>
+          {% for station in stations %}
+            <option value="{{ station.pk }}"{% if station.pk in selected_station_ids %} selected{% endif %}>{{ station.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
       <details class="tag-dropdown review-filter__dropdown" data-tags-input-name="review_tag">
         <summary class="tag-dropdown__summary">
           <span>Filter reviews by tag</span>
@@ -131,39 +145,51 @@
       </details>
       <div class="review-filter__actions">
         <button type="submit">Apply filters</button>
-        {% if selected_review_tag_ids %}
+        {% if has_active_filters %}
           <a href="{% url 'reviews' %}#review-feed-heading">Clear filters</a>
         {% endif %}
       </div>
     </form>
-    {% if reviews %}
-      <ol class="review-list">
-        {% for review in reviews %}
-          <li class="review">
-            <div class="review__heading">
-              <div>
-                <h3>{{ review.dish_name }}</h3>
-                <p>Reviewed by {{ review.reviewer_name }}</p>
-              </div>
-              <p class="review__rating">
-                <span class="rating-display" aria-hidden="true">
-                  <span class="rating-display__base">★★★★★</span>
-                  <span class="rating-display__filled" style="width: {% widthratio review.rating 5 100 %}%">★★★★★</span>
-                </span>
-                <span>{{ review.rating }} out of 5 stars</span>
-              </p>
+    {% if station_review_groups %}
+      <div class="station-review-groups">
+        {% for group in station_review_groups %}
+          <section class="station-review-group" aria-labelledby="{{ group.slug_id }}">
+            <div class="station-review-group__heading">
+              <h3 id="{{ group.slug_id }}" class="station-review-group__title">{{ group.name }}</h3>
+              <p class="station-review-group__count">{{ group.reviews|length }} review{{ group.reviews|length|pluralize }}</p>
             </div>
-            <p class="review__text">{{ review.text|linebreaksbr }}</p>
-            {% with review_image=review.published_images.0 %}
-              {% if review_image %}
-                <img class="review__image" src="{{ review_image.url }}" alt="{{ review_image.image.alt_text }}" loading="lazy">
-              {% endif %}
-            {% endwith %}
-            <time datetime="{{ review.created_at|date:'c' }}">{{ review.created_at|date:"F j, Y, g:i a T" }}</time>
-            {% include "core/_report_review_form.html" %}
-          </li>
+            <ol class="review-list">
+              {% for review in group.reviews %}
+                <li class="review">
+                  <div class="review__heading">
+                    <div>
+                      <h4>{{ review.dish_name }}</h4>
+                      <p>Reviewed by {{ review.reviewer_name }}</p>
+                    </div>
+                    <p class="review__rating">
+                      <span class="rating-display" aria-hidden="true">
+                        <span class="rating-display__base">★★★★★</span>
+                        <span class="rating-display__filled" style="width: {% widthratio review.rating 5 100 %}%">★★★★★</span>
+                      </span>
+                      <span>{{ review.rating }} out of 5 stars</span>
+                    </p>
+                  </div>
+                  <p class="review__text">{{ review.text|linebreaksbr }}</p>
+                  {% with review_image=review.published_images.0 %}
+                    {% if review_image %}
+                      <img class="review__image" src="{{ review_image.url }}" alt="{{ review_image.image.alt_text }}" loading="lazy">
+                    {% endif %}
+                  {% endwith %}
+                  <time datetime="{{ review.created_at|date:'c' }}">{{ review.created_at|date:"F j, Y, g:i a T" }}</time>
+                  {% include "core/_report_review_form.html" %}
+                </li>
+              {% endfor %}
+            </ol>
+          </section>
         {% endfor %}
-      </ol>
+      </div>
+    {% elif has_active_filters %}
+      <p class="empty-state">No reviews match the selected filters.</p>
     {% else %}
       <p class="empty-state">No reviews yet. Be the first to share a campus favorite.</p>
     {% endif %}
