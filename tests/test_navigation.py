@@ -139,10 +139,11 @@ def test_images_page_omits_deleted_images_and_shows_empty_state(client) -> None:
 
 
 @pytest.mark.django_db
-def test_menu_page_shows_current_menu_empty_state(client) -> None:
+def test_menu_alias_shows_empty_state_for_each_meal(client) -> None:
     response = client.get(reverse("map"))
 
-    assert "No menu items are available right now." in response.content.decode()
+    assert response.status_code == 200
+    assert response.content.decode().count("No items scheduled") == 3
 
 
 @pytest.mark.django_db

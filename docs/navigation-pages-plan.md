@@ -110,8 +110,8 @@ features to one tab should require minimal changes to unrelated tabs.
 - The navigation metadata is the extension point for future tabs.
 - The navigation plan does not define product models; the current Menu models and
   migrations are documented in `menu-food-items-plan.md`.
-- Menu content currently covers scheduled campus dining entries and stations;
-  pricing remains future scope.
+- The Menu shows today’s scheduled campus dining entries, stations, and dish
+  ratings. Pricing remains future scope.
 - Existing image privacy, publication, and signed-URL rules remain unchanged.
 
 ## Test scenarios
@@ -124,8 +124,8 @@ features to one tab should require minimal changes to unrelated tabs.
 - Navigation remains usable at 320px and desktop widths.
 - A new navigation definition can be added without modifying unrelated page
   templates.
-- Menu renders current active entries; authenticated users can submit an inactive
-  FoodItem/MenuItem draft. Account remains a placeholder page.
+- Menu renders today’s active schedule grouped by meal. Authenticated users can
+  submit an inactive FoodItem/MenuItem draft. Account remains a placeholder page.
 - Home renders the welcome content and Reviews preview without a visit-planning
   section or Recent Images preview.
 - Reviews, Images, About Us, image upload, and image detail regression tests

@@ -141,7 +141,7 @@ storage, visibility, and retention rationale.
 | `DJANGO_DEBUG=true python manage.py check` | Run Django system checks in explicit local debug mode |
 | `DJANGO_DEBUG=true pytest` | Run infrastructure and Django tests; browser tests skip unless opted in |
 | `DJANGO_DEBUG=true DATABASE_URL=postgresql://campuscuisines:change-this-local-only@127.0.0.1:5432/campuscuisines pytest --create-db` | Run tests against local Compose PostgreSQL |
-| `DJANGO_DEBUG=true RUN_BROWSER_TESTS=true pytest -m browser` | Run Chromium homepage and image-workflow smoke tests after `python -m playwright install chromium` |
+| `DJANGO_DEBUG=true RUN_BROWSER_TESTS=true pytest -m browser` | Run Chromium smoke tests, including the menu layout and suggestion flow, after `python -m playwright install chromium` |
 | `docker compose exec web python manage.py purge_deleted_images` | Permanently remove storage objects and records soft-deleted more than 30 days ago |
 | `docker compose exec web python manage.py migrate` | Apply pending database migrations to the running Compose database |
 | `./scripts/smoke.sh` | Validate Compose services, then clean them up |
@@ -164,10 +164,12 @@ available for the private image workflow.
 
 ### Menu submissions and scheduling
 
-The `/menu/` page keeps the current menu public and provides eligible signed-in users
-with a “Suggest a food item” popup. The popup collects the FoodItem name,
-description, canonical tags, a manually maintained station, a date defaulted to the
-current project-local date, and one meal period:
+The public `/menu/` page shows today’s Breakfast, Lunch, and Dinner schedule in
+campus time, with serving hours clipped to dining hours and ratings based on
+linked reviews. Eligible signed-in users can open the “Suggest a food item”
+popup to enter the FoodItem name, description, canonical tags, a manually
+maintained station, a date defaulted to the current project-local date, and one
+meal period.
 
 - Breakfast: 7:30 AM–11:00 AM
 - Lunch: 11:00 AM–4:00 PM
