@@ -4,22 +4,51 @@
 {% block title %}Menu | Campus Cuisines{% endblock %}
 
 {% block content %}
-  <section class="page-section" aria-labelledby="menu-heading">
-    <p class="eyebrow">Find your next meal</p>
-    <h1 id="menu-heading">Menu</h1>
-    {% if menu_items %}
-      <ol class="review-list" aria-label="Currently available menu items">
-        {% for menu_item in menu_items %}
-          <li class="review">
-            <h2>{{ menu_item.food_item.name }}</h2>
-            {% if menu_item.food_item.description %}<p>{{ menu_item.food_item.description }}</p>{% endif %}
-            <p class="form-help">Available {{ menu_item.available_from|time:"g:i A" }}–{{ menu_item.available_until|time:"g:i A" }}</p>
-          </li>
-        {% endfor %}
-      </ol>
-    {% else %}
-      <p class="intro">No menu items are available right now.</p>
-    {% endif %}
+  <section class="page-section menu-page" aria-labelledby="menu-heading">
+    <header class="menu-page__heading">
+      <p class="eyebrow">Explore Campuses Cuisines!</p>
+      <h1 id="menu-heading">Today’s Menu</h1>
+    </header>
+    <nav class="menu-jump-links" aria-label="Jump to a meal">
+      {% for meal in meals %}
+        <a class="text-link" href="#{{ meal.slug }}">{{ meal.slug|capfirst }}</a>
+      {% endfor %}
+    </nav>
+    <div class="menu-meals">
+      {% for meal in meals %}
+        <section class="menu-meal" id="{{ meal.slug }}" aria-labelledby="{{ meal.slug }}-heading" tabindex="-1">
+          <div class="menu-meal__heading">
+            <h2 id="{{ meal.slug }}-heading">{{ meal.slug|capfirst }}</h2>
+            {% if meal.is_current %}<span class="menu-meal__badge">Available now</span>{% endif %}
+          </div>
+          <p class="menu-hours">{{ meal.starts_at|time:"g:i A" }}–{{ meal.ends_at|time:"g:i A" }}</p>
+          {% if meal.servings %}
+            <ul class="menu-servings" role="list">
+              {% for serving in meal.servings %}
+                <li class="menu-serving">
+                  <h3>{{ serving.item.food_item.name }}</h3>
+                  {% if serving.item.station %}<p class="menu-serving__station">{{ serving.item.station }}</p>{% endif %}
+                  <p class="menu-hours">{{ serving.starts_at|time:"g:i A" }}–{{ serving.ends_at|time:"g:i A" }}</p>
+                  {% if serving.item.food_item.description %}<p>{{ serving.item.food_item.description }}</p>{% endif %}
+                  <p class="menu-serving__rating">
+                    {% if serving.review_count %}
+                      {% with average=serving.average_rating|floatformat:"1u" count=serving.review_count %}
+                        <span aria-hidden="true">{{ average }}/5 ({{ count }})</span>
+                        <span class="visually-hidden">{{ average }} out of 5 stars from {{ count }} review{{ count|pluralize }}</span>
+                      {% endwith %}
+                    {% else %}
+                      No reviews yet
+                    {% endif %}
+                  </p>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="empty-state menu-empty">No items scheduled</p>
+          {% endif %}
+        </section>
+      {% endfor %}
+    </div>
   </section>
 
   {% if user.is_authenticated %}
