@@ -522,7 +522,9 @@ def test_report_dialog_requires_confirmation_and_is_hidden_when_logged_out(
     os.getenv("RUN_BROWSER_TESTS") != "true",
     reason="Set RUN_BROWSER_TESTS=true after installing Chromium.",
 )
-@override_settings(DEBUG=True, STORAGES=TEST_STORAGES)
+@override_settings(
+    DEBUG=True, REVIEW_IMAGE_UPLOADS_ENABLED=True, STORAGES=TEST_STORAGES
+)
 def test_review_form_uploads_and_renders_an_image_in_chromium(
     live_server, client, monkeypatch: pytest.MonkeyPatch, todays_menu_item
 ) -> None:

@@ -25,7 +25,7 @@ This repository has a Django application foundation for Campus Cuisines. Read `i
 - `compose.yml`, `Dockerfile`, `.dockerignore`, `.env.example`: local Django/PostgreSQL/MinIO services and production-image configuration.
 - `scripts/`: configuration verifier and Compose smoke test.
 - `tests/`: infrastructure, image-asset, review, view, and browser tests.
-- `.github/workflows/`: PR quality checks and guarded future release workflow.
+- `.github/workflows/`: PR quality checks and the manual GHCR and Cloud Run release workflow. See `docs/gcp-demo-deployment-plan.md` for configuration and branch access.
 - `.agents/skills/`: local skill instructions.
 
 ## Required workflow
@@ -74,10 +74,12 @@ never restore a debug-enabled fallback.
   `OBJECT_STORAGE_PUBLIC_ENDPOINT` for browser-consumed signed URLs. In local
   Compose these are `http://minio:9000` and `http://localhost:9000`; do not use the
   internal Docker hostname in a browser-facing URL.
-- Eligible authenticated reviews may attach one image only in explicit local debug mode through the
-  `ReviewImage` association. It publishes with the review and renders through a signed
-  URL. Future multi-image support must extend this explicit relationship; do not add a
-  generic foreign key or standalone gallery.
+- Cloud Run uses `GOOGLE_CLOUD_STORAGE_BUCKET` for private object storage and IAM
+  signing through its web service account. Review photo uploads use
+  `REVIEW_IMAGE_UPLOADS_ENABLED`, which defaults to the local debug setting and is
+  explicitly enabled on Cloud Run. Eligible users can attach one image through
+  `ReviewImage`. It publishes with the review and renders through a signed URL.
+  Future multi-image support must extend this relationship.
 
 ## Feature access levels
 

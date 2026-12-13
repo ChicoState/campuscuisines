@@ -10,6 +10,8 @@ reports
 htmlcov
 .coverage*
 .env*
+gha-creds-*.json
+db.sqlite3
 staticfiles/
 requirements-dev.in
 requirements-dev.txt

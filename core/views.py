@@ -1,6 +1,10 @@
+import logging
+from typing import cast
+
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
+from django.db.models.fields.files import ImageFieldFile
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -20,6 +24,8 @@ from core.services.menu import todays_menu
 from reviews.filters import filter_reviews_by_selected_tag_ids
 from reviews.forms import ReportForm, ReviewForm
 from reviews.models import Report, Review, ReviewImage
+
+logger = logging.getLogger(__name__)
 
 
 def home(request):
@@ -50,8 +56,10 @@ def reviews(request):
         request,
         "core/reviews.html",
         {
-            "form": ReviewForm(allow_image_upload=settings.DEBUG),
-            "allow_image_upload": settings.DEBUG,
+            "form": ReviewForm(
+                allow_image_upload=settings.REVIEW_IMAGE_UPLOADS_ENABLED
+            ),
+            "allow_image_upload": settings.REVIEW_IMAGE_UPLOADS_ENABLED,
             "reviews": _reviews_with_images(selected_review_tag_ids),
             "selected_review_tag_ids": selected_review_tag_ids,
             "review_filter_tag_groups": get_tag_groups(),
@@ -166,23 +174,36 @@ def _handle_review_submission(request, template_name="core/reviews.html"):
         request.POST,
         request.FILES,
         instance=Review(reviewer=request.user),
-        allow_image_upload=settings.DEBUG,
+        allow_image_upload=settings.REVIEW_IMAGE_UPLOADS_ENABLED,
     )
     if form.is_valid():
-        with transaction.atomic():  # type: ignore[reportGeneralTypeIssues]
-            review = form.save()
-            image = form.cleaned_data["image"]
-            if image is not None:
-                asset = ImageAsset(
-                    file=image,
-                    alt_text=f"Photo of {review.dish_name}",
-                )
-                asset.full_clean()
-                asset.save()
-                ReviewImage.objects.create(review=review, image=asset)
-                ImageAsset.objects.filter(pk=asset.pk).update(
-                    published_at=timezone.now()
-                )
+        image_file = None
+        stored_name = None
+        try:
+            with transaction.atomic():  # type: ignore[reportGeneralTypeIssues]
+                review = form.save()
+                image = form.cleaned_data["image"]
+                if image is not None:
+                    asset = ImageAsset(
+                        file=image,
+                        alt_text=f"Photo of {review.dish_name}",
+                        published_at=timezone.now(),
+                        uploaded_by=request.user,
+                    )
+                    asset.full_clean()
+                    image_file = cast(ImageFieldFile, asset.file)
+                    image_file.save(image.name, image, save=False)
+                    stored_name = image_file.name
+                    asset.save()
+                    ReviewImage.objects.create(review=review, image=asset)
+        except Exception:
+            if image_file is not None and stored_name:
+                try:
+                    if not ImageAsset.all_objects.filter(file=stored_name).exists():
+                        image_file.storage.delete(stored_name)
+                except Exception:
+                    logger.exception("Could not remove review image %s", stored_name)
+            raise
         return redirect("reviews")
 
     return render(
@@ -190,7 +211,7 @@ def _handle_review_submission(request, template_name="core/reviews.html"):
         template_name,
         {
             "form": form,
-            "allow_image_upload": settings.DEBUG,
+            "allow_image_upload": settings.REVIEW_IMAGE_UPLOADS_ENABLED,
             "reviews": _reviews_with_images(),
             "review_filter_tag_groups": get_tag_groups(),
         },

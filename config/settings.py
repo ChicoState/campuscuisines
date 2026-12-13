@@ -1,8 +1,9 @@
 """Configuration shared by local development, tests, and deployment."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
@@ -15,6 +16,7 @@ def env_flag(name: str, default: bool = False) -> bool:
 
 
 DEBUG = env_flag("DJANGO_DEBUG", default=False)
+REVIEW_IMAGE_UPLOADS_ENABLED = env_flag("REVIEW_IMAGE_UPLOADS_ENABLED", default=DEBUG)
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     if DEBUG:
@@ -82,6 +84,14 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 database_url = os.getenv("DATABASE_URL")
+cloud_sql_socket = os.getenv("CLOUD_SQL_SOCKET_DIR")
+if (cloud_sql_socket or os.getenv("K_SERVICE") or os.getenv("CLOUD_RUN_JOB")) and not (
+    database_url and cloud_sql_socket
+):
+    raise ImproperlyConfigured(
+        "Cloud SQL requires DATABASE_URL and CLOUD_SQL_SOCKET_DIR."
+    )
+
 if database_url:
     parsed_database_url = urlparse(database_url)
     if parsed_database_url.scheme not in {"postgres", "postgresql"}:
@@ -89,10 +99,10 @@ if database_url:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": parsed_database_url.path.lstrip("/"),
-            "USER": parsed_database_url.username,
-            "PASSWORD": parsed_database_url.password,
-            "HOST": parsed_database_url.hostname,
+            "NAME": unquote(parsed_database_url.path.lstrip("/")),
+            "USER": unquote(parsed_database_url.username or ""),
+            "PASSWORD": unquote(parsed_database_url.password or ""),
+            "HOST": cloud_sql_socket or parsed_database_url.hostname,
             "PORT": parsed_database_url.port or "5432",
         }
     }
@@ -139,6 +149,8 @@ OBJECT_STORAGE_PUBLIC_ENDPOINT = os.getenv(
     "OBJECT_STORAGE_PUBLIC_ENDPOINT", "http://localhost:9000"
 )
 OBJECT_STORAGE_REGION = os.getenv("OBJECT_STORAGE_REGION", "us-east-1")
+GOOGLE_CLOUD_STORAGE_BUCKET = os.getenv("GOOGLE_CLOUD_STORAGE_BUCKET")
+IMAGE_SIGNED_URL_EXPIRY_SECONDS = 5 * 60
 
 STORAGES = {
     "default": {
@@ -164,6 +176,18 @@ STORAGES = {
         )
     },
 }
+if GOOGLE_CLOUD_STORAGE_BUCKET:
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.gcloud.GoogleCloudStorage",
+        "OPTIONS": {
+            "bucket_name": GOOGLE_CLOUD_STORAGE_BUCKET,
+            "default_acl": None,
+            "querystring_auth": True,
+            "iam_sign_blob": True,
+            "expiration": timedelta(seconds=IMAGE_SIGNED_URL_EXPIRY_SECONDS),
+            "file_overwrite": False,
+        },
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "accounts.User"

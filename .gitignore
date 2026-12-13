@@ -18,6 +18,7 @@ staticfiles/
 .env
 .env.*
 !.env.example
+gha-creds-*.json
 *.pem
 *.key
 

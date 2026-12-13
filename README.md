@@ -21,7 +21,7 @@ publish reviews or upload images.
 | `compose.yml`, `Dockerfile` | Local Django/PostgreSQL/MinIO stack and non-root production Gunicorn image |
 | `scripts/` | Infrastructure verification and Docker-backed smoke test |
 | `tests/` | Infrastructure, Django route/settings, and opt-in Chromium browser smoke tests |
-| `.github/workflows/` | Pull-request checks and guarded future Cloud Run release workflow |
+| `.github/workflows/` | Pull-request checks and the manual GHCR and Cloud Run release workflow |
 | `.agents/skills/` | Repository-specific agent workflows |
 | `config/` | Django settings, routes, and WSGI/ASGI entry points |
 | `accounts/` | Google-only account journey, eligibility adapter, custom user model, and migrations |
@@ -102,19 +102,19 @@ or as database blobs.
 
 Uploads always require an eligible Google-authenticated user and the asset is owned
 by that user. A newly uploaded asset is private. Django signs a
-five-minute object-storage URL only for its owner in the draft view, or for a future
-public feature after that feature explicitly sets `published_at`. In explicit local
-debug mode, an authenticated review author can upload one image, automatically sets
-its alt text to `Photo of <dish name>`, and publishes it with the review. The repository
-has no gallery or public image browsing page; future multi-image review support will extend the explicit
-`ReviewImage` association.
+five-minute object-storage URL for its owner in the draft view or after a feature
+explicitly sets `published_at`. `REVIEW_IMAGE_UPLOADS_ENABLED` allows an eligible
+review author to attach one photo, which publishes with the review. Django sets
+its alt text to `Photo of <dish name>` and stores the link through the `ReviewImage`
+association. The setting defaults to the local `DJANGO_DEBUG` value. Cloud Run
+enables it explicitly with debug disabled.
 
 Local Compose uses two endpoints for the same private MinIO bucket:
 `OBJECT_STORAGE_ENDPOINT=http://minio:9000` for Django's container-to-container
 storage operations and `OBJECT_STORAGE_PUBLIC_ENDPOINT=http://localhost:9000` for
-signed URLs opened by a host browser. Keep the former private. Production must set
-the public endpoint to the browser-reachable S3-compatible host; signed image URLs
-remain private and expire after five minutes.
+signed URLs opened by a host browser. Keep the former private. Cloud Run selects
+the private Google Cloud Storage bucket through `GOOGLE_CLOUD_STORAGE_BUCKET` and
+signs URLs through the web service account.
 
 Call `ImageAsset.soft_delete()` to hide an asset immediately and revoke new URL
 issuance. The record and private object remain recoverable for 30 days. Purge
@@ -319,8 +319,14 @@ docker run --rm -v "$PWD:/workspace" -w /workspace python:3.13-slim \
 
 The `pip<26` bootstrap is required because the selected generator is not compatible with pip 26. GitHub Actions uses `setup-python`’s pip cache, as described in [GitHub’s dependency-caching documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
 
-## Future GitHub and cloud prerequisites
+## Release to Cloud Run
 
-Before a real release can run, configure the `production` GitHub environment, its approval rules, `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, and `GCP_SERVICE_ACCOUNT` repository variables, GitHub-to-Google workload identity federation, Google Cloud billing/project permissions, and runtime secrets such as `DJANGO_SECRET_KEY`, `DATABASE_URL`, and object-storage credentials. The release workflow intentionally fails before authentication or deployment until the Django project and those prerequisites exist.
+Follow the [GCP demo deployment plan](docs/gcp-demo-deployment-plan.md) to configure
+the GitHub `production` environment and repository variables, Cloud SQL, Google
+OAuth, the private photo bucket, and Secret Manager. Dispatch **Release to Cloud
+Run** manually from `main` or `chore/deployment`. Both refs target the same demo
+service and database. On the first run, select **Publish the GHCR image without
+deploying**, then make the package public. Rerun with deployment enabled after it
+can be pulled anonymously.
 
 The pull-request secret scan uses Gitleaks v3. If this repository is owned by a GitHub organization, obtain a Gitleaks license and save it in **Settings → Secrets and variables → Actions** as the repository or organization secret `GITLEAKS_LICENSE`; do not place the license in this repository. Personal-account repositories do not require that secret.
