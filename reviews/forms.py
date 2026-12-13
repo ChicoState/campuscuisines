@@ -1,6 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
-from django.utils import formats, timezone
+from django.utils import timezone
+from django.utils.formats import date_format, time_format
 
 from catalog.models import MenuItem
 from core.validators import validate_raster_image
@@ -18,17 +19,16 @@ REVIEW_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp"
 
 
 class ReviewMenuItemChoiceField(forms.ModelChoiceField):
-    def label_from_instance(self, menu_item: MenuItem) -> str:
-        label = str(menu_item)
-        if menu_item.station is not None:
-            label += f" — {menu_item.station}"
-        if (
-            menu_item.available_from is not None
-            and menu_item.available_until is not None
-        ):
-            start = formats.time_format(menu_item.available_from)
-            end = formats.time_format(menu_item.available_until)
-            label += f" ({start}–{end})"
+    def label_from_instance(self, serving: MenuItem) -> str:
+        label = str(serving.food_item)
+        if serving.available_on:
+            label += f" — {date_format(serving.available_on, 'M j, Y')}"
+        if serving.available_from and serving.available_until:
+            start = time_format(serving.available_from, "g:i A")
+            end = time_format(serving.available_until, "g:i A")
+            label += f", {start}–{end}"
+        if serving.station:
+            label += f" · {serving.station}"
         return label
 
 

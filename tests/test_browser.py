@@ -1,5 +1,6 @@
 import base64
 import os
+from datetime import time
 
 import pytest
 from django.conf import settings
@@ -7,12 +8,14 @@ from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_K
 from django.contrib.sessions.backends.db import SessionStore
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.crypto import get_random_string
+from django.utils.formats import date_format
 from playwright.sync_api import FilePayload, expect, sync_playwright
 
 from accounts.models import User
 from announcements.models import Announcement
-from catalog.models import Tag, TagCategory
+from catalog.models import FoodItem, MenuItem, Station, Tag, TagCategory
 from core.models import ImageAsset
 from reviews.models import Report, Review
 
@@ -40,6 +43,124 @@ def test_announcement() -> Announcement:
         author_name="Admin",
         body="This is a test announcement.",
     )
+
+
+@pytest.mark.browser
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    os.getenv("RUN_BROWSER_TESTS") != "true",
+    reason="Set RUN_BROWSER_TESTS=true after installing Chromium.",
+)
+def test_menu_layout_and_food_suggestion(client, live_server) -> None:
+    user = User.objects.create_user(username="menu", email="menu@csuchico.edu")
+    client.force_login(user)
+    today = timezone.localdate()
+    station = Station.objects.create(name="Grill")
+    serving = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Campus bowl"),
+        station=station,
+        available_on=today,
+        available_from=time(10),
+        available_until=time(20),
+    )
+    Review.objects.create(
+        menu_item=serving,
+        dish_name="Campus bowl",
+        reviewer=user,
+        rating=4,
+        text="Great lunch.",
+    )
+    menu_url = live_server.url + reverse("menu")
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 800})
+        page.goto(menu_url)
+        heading = page.locator(".menu-page__heading")
+        expect(
+            heading.get_by_text("Explore Campuses Cuisines!", exact=True)
+        ).to_be_visible()
+        title_divider = heading.evaluate("el => getComputedStyle(el).borderBottom")
+        expect(
+            page.get_by_role("heading", level=1, name="Today’s Menu", exact=True)
+        ).to_be_visible()
+        meals = [
+            page.get_by_role("region", name=name, exact=True)
+            for name in ("Breakfast", "Lunch", "Dinner")
+        ]
+        jump_links = page.get_by_role("navigation", name="Jump to a meal")
+        for width in (768, 1024, 1440):
+            page.set_viewport_size({"width": width, "height": 800})
+            desktop_positions = [
+                meal.evaluate("el => [el.offsetLeft, el.offsetTop]") for meal in meals
+            ]
+            assert (
+                desktop_positions[0][0]
+                < desktop_positions[1][0]
+                < desktop_positions[2][0]
+            )
+            assert len({position[1] for position in desktop_positions}) == 1
+            for meal in meals[1:]:
+                assert (
+                    meal.evaluate(
+                        "el => getComputedStyle(el, '::before').borderInlineStart"
+                    )
+                    == title_divider
+                )
+            expect(jump_links).to_be_hidden()
+        expect(page.get_by_text("4.0/5 (1)", exact=True)).to_have_count(3)
+        assert "4.0 out of 5 stars from 1 review" in meals[1].aria_snapshot()
+        assert "4.0/5 (1)" not in meals[1].aria_snapshot()
+
+        page.set_viewport_size({"width": 320, "height": 720})
+        for meal in meals[1:]:
+            assert (
+                meal.evaluate("el => getComputedStyle(el, '::before').borderBlockStart")
+                == title_divider
+            )
+        mobile_positions = [
+            meal.evaluate("el => [el.offsetLeft, el.offsetTop]") for meal in meals
+        ]
+        assert len({position[0] for position in mobile_positions}) == 1
+        assert mobile_positions[0][1] < mobile_positions[1][1] < mobile_positions[2][1]
+        for name, target in zip(
+            ("Dinner", "Lunch", "Breakfast"), reversed(meals), strict=True
+        ):
+            link = jump_links.get_by_role("link", name=name, exact=True)
+            expect(link).to_be_visible()
+            link.press("Enter")
+            expect(page).to_have_url(f"{menu_url}#{name.lower()}")
+            expect(target).to_be_focused()
+
+        page.context.add_cookies(
+            [
+                {
+                    "name": "sessionid",
+                    "value": client.cookies["sessionid"].value,
+                    "url": live_server.url,
+                }
+            ]
+        )
+        page.goto(menu_url)
+        page.get_by_role("button", name="Suggest a food item").click()
+        dialog = page.get_by_role("dialog", name="Suggest a food item")
+        expect(dialog).to_be_visible()
+        dialog.get_by_label("Name").fill("Suggested soup")
+        dialog.get_by_label("Station").select_option(label="Grill")
+        dialog.get_by_label("Date").fill(today.isoformat())
+        dialog.get_by_text("Lunch and Dinner", exact=True).click()
+        expect(dialog.get_by_role("radio", name="Lunch and Dinner")).to_be_checked()
+        dialog.get_by_role("button", name="Submit food item").click()
+        expect(dialog).to_be_hidden()
+        expect(page.get_by_role("heading", name="Suggested soup")).to_have_count(0)
+        browser.close()
+
+    draft = MenuItem.objects.get(food_item__name="Suggested soup")
+    assert draft.available_on == today
+    assert draft.available_from == time(11)
+    assert draft.available_until == time(22)
+    assert draft.station == station
+    assert draft.is_active is False
 
 
 @pytest.mark.browser
@@ -126,6 +247,13 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         category=dietary_category, name="Spicy"
     )
     todays_menu_item.food_item.tags.add(vegetarian, spicy)
+    dinner_serving = MenuItem.objects.create(
+        food_item=todays_menu_item.food_item,
+        available_on=todays_menu_item.available_on,
+        available_from=time(16),
+        available_until=time(20),
+        station=Station.objects.create(name="Grill"),
+    )
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -166,9 +294,10 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         page.wait_for_load_state("networkidle")
         page.get_by_role("button", name="Make a review").click()
         dish = page.get_by_role("combobox", name="Dish")
-        expect(dish.get_by_role("option")).to_have_count(2)
-        expect(dish.get_by_role("option", name="Mushroom ramen")).to_have_count(1)
-        dish.select_option(str(todays_menu_item.pk))
+        serving_date = date_format(todays_menu_item.available_on, "M j, Y")
+        dinner_label = f"Mushroom ramen — {serving_date}, 4:00 PM–8:00 PM · Grill"
+        expect(dish.get_by_role("option")).to_have_count(3)
+        dish.select_option(label=dinner_label)
         expect(page.get_by_label("Your name")).to_have_count(0)
         expect(page.locator(".review-form .tag-dropdown")).to_have_count(0)
         expect(page.get_by_role("radio")).to_have_count(5)
@@ -212,7 +341,7 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         browser.close()
 
     review = Review.objects.get()  # type: ignore[reportAttributeAccessIssue]
-    assert review.menu_item == todays_menu_item
+    assert review.menu_item == dinner_serving
 
 
 @pytest.mark.browser

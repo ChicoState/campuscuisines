@@ -4,6 +4,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from catalog.models import MenuItem, Station, Tag, TagCategory
 from reviews.forms import RATING_CHOICES, ReviewForm
@@ -42,10 +43,11 @@ def test_review_form_links_the_selected_menu_item_for_a_repeated_dish(
     )
 
     assert form.is_valid()
+    serving_date = date_format(todays_menu_item.available_on, "M j, Y")
     assert [choice for _, choice in form.fields["menu_item"].choices] == [
         "Choose a dish",
-        "Mushroom ramen (11 a.m.–4 p.m.)",
-        "Mushroom ramen — Main Grill (4 p.m.–10 p.m.)",
+        f"Mushroom ramen — {serving_date}, 11:00 AM–4:00 PM",
+        f"Mushroom ramen — {serving_date}, 4:00 PM–10:00 PM · Main Grill",
     ]
     review = form.save()
 
