@@ -2,7 +2,6 @@
 {% load static %}
 
 {% block body_class %}home-page{% endblock %}
-{% block primary_navigation %}{% endblock %}
 {% block account_navigation %}
   {% if user.is_authenticated %}
     <a href="{% url 'account' %}">Account</a>
@@ -10,91 +9,100 @@
     <a href="{% url 'account-login' %}" data-account-login-trigger>Sign in</a>
   {% endif %}
 {% endblock %}
-{% block announcement_intro %}{% endblock %}
-{% block announcement_close_label %}×{% endblock %}
 
 {% block content %}
   <div class="home-overview">
-    <h1 class="home-date">
-      <time datetime="{{ campus_date|date:'Y-m-d' }}">{{ campus_date|date:"F j" }}</time>{% if preview_meal.is_current %} · {{ preview_meal.slug|capfirst }}{% endif %}
-    </h1>
-    <nav class="home-shortcuts" aria-label="Campus dining">
-      <a href="{% url 'menu' %}">Menu</a>
-      <a href="{% url 'reviews' %}">Reviews</a>
-    </nav>
+    <div class="home-hero">
+      <div class="home-hero__intro">
+        <p class="eyebrow">
+          <time datetime="{{ campus_date|date:'Y-m-d' }}">{{ campus_date|date:"F j" }}</time>{% if preview_meal.is_current %} · {{ preview_meal.slug|capfirst }}{% endif %}
+        </p>
+        <h1>Today at Éstom Jámani</h1>
+        <nav class="home-shortcuts" aria-label="Campus dining">
+          <a href="{% url 'menu' %}">View menu</a>
+          <a href="{% url 'reviews' %}">Read reviews</a>
+        </nav>
+      </div>
 
-    <section class="home-section" aria-labelledby="home-hours-heading">
-      <h2 id="home-hours-heading">Hours</h2>
-      {% if meals %}
-        <dl class="home-hours">
-          {% for meal in meals %}
-            <dt>{{ meal.slug|capfirst }}</dt>
-            <dd>{{ meal.starts_at|time:"g:i A" }}–{{ meal.ends_at|time:"g:i A" }}</dd>
-          {% endfor %}
-        </dl>
-      {% else %}
-        <p class="empty-state">Éstom Jámani is closed today.</p>
-      {% endif %}
-    </section>
-
-    {% if preview_meal %}
-      <section class="home-section" aria-labelledby="home-menu-heading">
-        <h2 id="home-menu-heading">Menu</h2>
-        <p class="home-menu-period">{{ preview_meal.slug|capfirst }}</p>
-        {% if preview_meal.servings %}
-          <ul class="home-menu-list" role="list">
-            {% for serving in preview_meal.servings|slice:":2" %}
-              <li>
-                <p class="home-menu-station">{{ serving.item.station|default_if_none:"Unassigned station" }}</p>
-                <div class="home-dish">
-                  <h3>{{ serving.item.food_item.name }}</h3>
-                  <p>
-                    {% if serving.review_count %}
-                      <span aria-hidden="true">★ {{ serving.average_rating|floatformat:"1u" }}/5 ({{ serving.review_count }})</span>
-                      <span class="visually-hidden">{{ serving.average_rating|floatformat:"1u" }} out of 5 stars from {{ serving.review_count }} review{{ serving.review_count|pluralize }}</span>
-                    {% else %}
-                      No reviews yet
-                    {% endif %}
-                  </p>
-                </div>
-              </li>
+      <section class="home-hours-panel" aria-labelledby="home-hours-heading">
+        <h2 id="home-hours-heading">Hours</h2>
+        {% if meals %}
+          <dl class="home-hours">
+            {% for meal in meals %}
+              <div>
+                <dt>{{ meal.slug|capfirst }}</dt>
+                <dd>{{ meal.starts_at|time:"g:i A" }}–{{ meal.ends_at|time:"g:i A" }}</dd>
+              </div>
             {% endfor %}
-          </ul>
+          </dl>
         {% else %}
-          <p class="empty-state">No dishes scheduled for {{ preview_meal.slug }}.</p>
+          <p>Éstom Jámani is closed today.</p>
         {% endif %}
       </section>
-    {% endif %}
+    </div>
 
-    <section class="home-section" aria-labelledby="review-feed-heading">
-      <h2 id="review-feed-heading">Recent Reviews</h2>
-      {% if reviews %}
-        <ol class="home-review-list" role="list">
-          {% for review in reviews %}
-            {% with review_image=review.published_images.0 %}
-              <li class="home-review{% if review_image %} home-review--with-image{% endif %}">
-                <div class="home-review__content">
-                  <h3>{{ review.dish_name }}</h3>
-                  {% if review.reviewer %}
-                    <p>Reviewed by {{ review.reviewer.username }}</p>
-                  {% endif %}
-                  <p class="review__text">{{ review.text|linebreaksbr }}</p>
-                  <p class="review__rating"><span aria-hidden="true">★</span> {{ review.rating }} out of 5 stars</p>
-                  {% include "core/_report_review_form.html" %}
-                </div>
-                {% if review_image %}
-                  <img class="home-review__image" src="{{ review_image.url }}" alt="{{ review_image.image.alt_text }}" loading="lazy">
-                {% endif %}
-              </li>
-            {% endwith %}
-          {% endfor %}
-        </ol>
-      {% else %}
-        <p class="empty-state">No reviews yet.</p>
+    <div class="home-previews{% if not preview_meal %} home-previews--reviews-only{% endif %}">
+      {% if preview_meal %}
+        <section class="home-section" aria-labelledby="home-menu-heading">
+          <div class="home-section__heading">
+            <h2 id="home-menu-heading">Menu</h2>
+            <p class="home-menu-period">{{ preview_meal.slug|capfirst }}</p>
+          </div>
+          {% if preview_meal.servings %}
+            <ul class="home-menu-list" role="list">
+              {% for serving in preview_meal.servings|slice:":2" %}
+                <li class="home-dish">
+                  <p class="home-menu-station">{{ serving.item.station|default_if_none:"Unassigned station" }}</p>
+                  <div class="home-dish__summary">
+                    <h3>{{ serving.item.food_item.name }}</h3>
+                    <p>
+                      {% if serving.review_count %}
+                        <span aria-hidden="true">★ {{ serving.average_rating|floatformat:"1u" }}/5 ({{ serving.review_count }})</span>
+                        <span class="visually-hidden">{{ serving.average_rating|floatformat:"1u" }} out of 5 stars from {{ serving.review_count }} review{{ serving.review_count|pluralize }}</span>
+                      {% else %}
+                        No reviews yet
+                      {% endif %}
+                    </p>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="empty-state">No dishes scheduled for {{ preview_meal.slug }}.</p>
+          {% endif %}
+        </section>
       {% endif %}
-    </section>
 
-    <footer class="home-footer"><a class="text-link" href="{% url 'about' %}">About Us</a></footer>
+      <section class="home-section" aria-labelledby="review-feed-heading">
+        <div class="home-section__heading">
+          <h2 id="review-feed-heading">Recent Reviews</h2>
+        </div>
+        {% if reviews %}
+          <ol class="home-review-list" role="list">
+            {% for review in reviews %}
+              {% with review_image=review.published_images.0 %}
+                <li class="home-review{% if review_image %} home-review--with-image{% endif %}">
+                  <div class="home-review__content">
+                    <h3>{{ review.dish_name }}</h3>
+                    {% if review.reviewer %}
+                      <p class="home-review__author">Reviewed by {{ review.reviewer.username }}</p>
+                    {% endif %}
+                    <p class="review__text">{{ review.text|linebreaksbr }}</p>
+                    <p class="review__rating"><span aria-hidden="true">★</span> {{ review.rating }} out of 5 stars</p>
+                    {% include "core/_report_review_form.html" %}
+                  </div>
+                  {% if review_image %}
+                    <img class="home-review__image" src="{{ review_image.url }}" alt="{{ review_image.image.alt_text }}" loading="lazy">
+                  {% endif %}
+                </li>
+              {% endwith %}
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="empty-state">No reviews yet.</p>
+        {% endif %}
+      </section>
+    </div>
   </div>
 {% endblock %}
 

@@ -267,16 +267,29 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         )
 
         page.goto(live_server.url, wait_until="networkidle")
-        expect(page.get_by_role("heading", name="Hours", exact=True)).to_be_visible()
+        hours = page.get_by_role("region", name="Hours", exact=True)
+        expect(hours).to_be_visible()
         expect(page.get_by_role("heading", name="Recent Reviews")).to_be_visible()
+        primary = page.get_by_role("navigation", name="Primary navigation")
+        expect(primary.get_by_role("link", name="Home", exact=True)).to_have_attribute(
+            "aria-current", "page"
+        )
         shortcuts = page.get_by_role("navigation", name="Campus dining")
+        menu_shortcut = shortcuts.get_by_role("link", name="View menu", exact=True)
+        title = page.get_by_role("heading", level=1)
         for width in (320, 768, 1024, 1440):
             page.set_viewport_size({"width": width, "height": 800})
-            expect(
-                shortcuts.get_by_role("link", name="Menu", exact=True)
-            ).to_be_visible()
+            expect(menu_shortcut).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth") == width
-        shortcuts.get_by_role("link", name="Menu", exact=True).press("Enter")
+            if width == 320:
+                assert hours.evaluate("el => el.getBoundingClientRect().top") > (
+                    shortcuts.evaluate("el => el.getBoundingClientRect().bottom")
+                )
+            elif width == 1440:
+                assert hours.evaluate("el => el.getBoundingClientRect().left") > (
+                    title.evaluate("el => el.getBoundingClientRect().right")
+                )
+        menu_shortcut.press("Enter")
         expect(page).to_have_url(live_server.url + reverse("menu"))
         page.get_by_role("link", name="Campus Cuisines", exact=True).click()
         expect(page).to_have_url(live_server.url + "/")
@@ -303,7 +316,9 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         expect(page.get_by_role("link", name="Account", exact=True)).to_have_attribute(
             "href", reverse("account")
         )
-        page.get_by_role("link", name="Reviews", exact=True).click()
+        page.get_by_role("navigation", name="Campus dining").get_by_role(
+            "link", name="Read reviews", exact=True
+        ).click()
         page.wait_for_load_state("networkidle")
         page.get_by_role("button", name="Make a review").click()
         dish = page.get_by_role("combobox", name="Dish")

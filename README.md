@@ -155,10 +155,10 @@ CI runs Django checks, the full pytest suite against PostgreSQL, 70% coverage en
 ## Public pages
 
 The shared primary navigation links to Home (`/`), Reviews (`/reviews/`),
-Menu (`/menu/`, with `/map/` retained as a compatibility route), About Us (`/about/`), and Account (`/account/`). Home is a
-landing page with a short recent-review preview. The full review form and feed live
-on Reviews. Account remains an intentionally placeholder page while its product
-requirements are developed.
+Menu (`/menu/`, with `/map/` retained as a compatibility route), and About Us
+(`/about/`). Home shows dining hours, a menu preview, and recent reviews. The full
+review form and feed live on Reviews. Eligible signed-in users can open the
+Account placeholder (`/account/`) from the homepage header.
 
 `/images/` is a direct, non-navigation route that displays only published,
 non-deleted image assets. Existing `/images/upload/` and `/images/<id>/` routes remain

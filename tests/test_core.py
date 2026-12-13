@@ -238,10 +238,14 @@ def test_homepage_has_dining_shortcuts_and_account_navigation(client) -> None:
     assert response.status_code == 200
     html = response.content.decode()
     assert '<a class="brand" href="/">Campus Cuisines</a>' in html
-    assert '<nav class="home-shortcuts" aria-label="Campus dining">' in html
-    assert f'<a href="{reverse("menu")}">Menu</a>' in html
-    assert f'<a href="{reverse("reviews")}">Reviews</a>' in html
-    assert f'<a class="text-link" href="{reverse("about")}">About Us</a>' in html
+    primary = html.split('<nav aria-label="Primary navigation">', 1)[1].split(
+        "</nav>", 1
+    )[0]
+    assert 'aria-current="page">Home</a>' in primary
+    assert f'<a href="{reverse("about")}">About Us</a>' in primary
+    shortcuts = html.split('aria-label="Campus dining">', 1)[1].split("</nav>", 1)[0]
+    assert f'<a href="{reverse("menu")}">View menu</a>' in shortcuts
+    assert f'<a href="{reverse("reviews")}">Read reviews</a>' in shortcuts
     assert "data-account-login-trigger>Sign in</a>" in html
 
     client.force_login(eligible_user())
