@@ -23,15 +23,14 @@ class ReportAdmin(admin.ModelAdmin):
 class ReviewAdmin(admin.ModelAdmin):
     list_display = (
         "dish_name",
-        "station",
         "menu_item",
-        "reviewer_name",
+        "reviewer",
         "rating_label",
         "created_at",
     )
-    list_filter = ("station", "menu_item", "created_at")
-    search_fields = ("dish_name", "reviewer_name", "text")
-    list_select_related = ("station", "menu_item")
+    list_filter = ("menu_item", "created_at")
+    search_fields = ("dish_name", "reviewer__username", "text")
+    list_select_related = ("menu_item", "reviewer")
     ordering = ("-created_at", "-id")
 
 

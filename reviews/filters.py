@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from typing import TypedDict, cast
 
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 
 from catalog.filters import filter_tagged_queryset, get_selected_tag_ids
 from catalog.models import MenuItem, Station
@@ -41,7 +41,9 @@ def filter_reviews_by_tags(
 def filter_reviews_by_selected_tag_ids(
     reviews: QuerySet[Review], selected_tag_ids: set[int]
 ) -> QuerySet[Review]:
-    return filter_tagged_queryset(reviews, selected_tag_ids)
+    return filter_tagged_queryset(
+        reviews, selected_tag_ids, relation_name="menu_item__food_item__tags"
+    )
 
 
 def get_selected_station_ids(raw_station_ids: Iterable[str | int]) -> set[int]:
@@ -69,10 +71,7 @@ def filter_reviews_by_selected_station_ids(
 ) -> QuerySet[Review]:
     if not selected_station_ids:
         return reviews
-    return reviews.filter(
-        Q(station_id__in=selected_station_ids)
-        | Q(station__isnull=True, menu_item__station_id__in=selected_station_ids)
-    )
+    return reviews.filter(menu_item__station_id__in=selected_station_ids)
 
 
 def group_reviews_by_station(reviews: Sequence[Review]) -> list[StationReviewGroup]:
@@ -81,16 +80,10 @@ def group_reviews_by_station(reviews: Sequence[Review]) -> list[StationReviewGro
 
     station_buckets: defaultdict[Station | None, list[Review]] = defaultdict(list)
     for review in reviews:
-        direct_station = cast(Station | None, review.station)
-        if direct_station is not None:
-            station: Station | None = direct_station
-        else:
-            menu_item = cast(MenuItem | None, review.menu_item)
-            station = (
-                cast(Station | None, menu_item.station)
-                if menu_item is not None
-                else None
-            )
+        menu_item = cast(MenuItem | None, review.menu_item)
+        station = (
+            cast(Station | None, menu_item.station) if menu_item is not None else None
+        )
         station_buckets[station].append(review)
 
     named_stations = sorted(

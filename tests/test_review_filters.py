@@ -1,14 +1,13 @@
 import pytest
-from django.utils import timezone
 
-from catalog.models import FoodItem, MenuItem, Station
+from catalog.models import FoodItem, MenuItem, Station, Tag, TagCategory
 from reviews.filters import (
     UNASSIGNED_STATION_LABEL,
     filter_reviews_by_stations,
     filter_reviews_by_tags,
     group_reviews_by_station,
 )
-from reviews.models import Review, Tag, TagCategory
+from reviews.models import Review
 
 pytestmark = pytest.mark.django_db
 
@@ -17,19 +16,19 @@ def make_review(
     dish_name: str,
     tags: list[Tag],
     menu_item: MenuItem | None = None,
-    station: Station | None = None,
+    *,
+    link_menu_item: bool = True,
 ) -> Review:
-    review = Review.objects.create(
-        station=station,
-        menu_item=menu_item,
+    if menu_item is None and link_menu_item:
+        food_item = FoodItem.objects.create(name=dish_name)
+        food_item.tags.set(tags)
+        menu_item = MenuItem.objects.create(food_item=food_item)
+    return Review.objects.create(
         dish_name=dish_name,
-        reviewer_name="Avery",
+        menu_item=menu_item,
         rating=4,
         text=f"Review of {dish_name}",
-        created_at=timezone.now(),
     )
-    review.tags.set(tags)
-    return review
 
 
 def test_review_filter_matches_any_selected_tag_within_one_category() -> None:
@@ -103,7 +102,7 @@ def test_review_station_filter_matches_selected_station() -> None:
     )
     grill_review = make_review("Cheeseburger", [], menu_item=grill_item)
     make_review("Turkey wrap", [], menu_item=deli_item)
-    make_review("Chef special", [])
+    make_review("Chef special", [], link_menu_item=False)
 
     filtered = filter_reviews_by_stations(Review.objects.all(), [str(grill.pk)])
 
@@ -140,7 +139,7 @@ def test_review_station_filter_ignores_unknown_or_malformed_station_ids() -> Non
         food_item=FoodItem.objects.create(name="Cheeseburger"), station=grill
     )
     grill_review = make_review("Cheeseburger", [], menu_item=grill_item)
-    other_review = make_review("Chef special", [])
+    other_review = make_review("Chef special", [], link_menu_item=False)
 
     filtered = filter_reviews_by_stations(
         Review.objects.all(), [str(grill.pk), "not-an-id", "0", "-3", "999999"]
@@ -155,7 +154,7 @@ def test_review_station_filter_without_selections_keeps_all_reviews() -> None:
     grill_item = MenuItem.objects.create(
         food_item=FoodItem.objects.create(name="Cheeseburger"), station=grill
     )
-    oldest = make_review("Chef special", [])
+    oldest = make_review("Chef special", [], link_menu_item=False)
     newest = make_review("Cheeseburger", [], menu_item=grill_item)
 
     filtered = filter_reviews_by_stations(Review.objects.all(), ["", "invalid"])
@@ -182,7 +181,7 @@ def test_group_reviews_by_station_orders_alphabetically_with_other_last() -> Non
     alpha_newer = make_review("Burger", [], menu_item=alpha_item)
     zebra_review = make_review("Noodle bowl", [], menu_item=zebra_item)
     unassigned_menu_review = make_review("Daily soup", [], menu_item=unassigned_item)
-    unmatched_review = make_review("Pop-up taco", [])
+    unmatched_review = make_review("Pop-up taco", [], link_menu_item=False)
 
     groups = group_reviews_by_station(
         list(Review.objects.select_related("menu_item__station"))
@@ -216,38 +215,3 @@ def test_group_reviews_by_station_omits_other_when_all_reviews_have_stations() -
 
 def test_group_reviews_by_station_returns_empty_list_for_no_reviews() -> None:
     assert group_reviews_by_station([]) == []
-
-
-def test_review_station_filter_prefers_direct_station_over_menu_item_station() -> None:
-    grill = Station.objects.create(name="Main Grill")
-    deli = Station.objects.create(name="Deli Counter")
-    grill_item = MenuItem.objects.create(
-        food_item=FoodItem.objects.create(name="House wrap"), station=grill
-    )
-    override_review = make_review("House wrap", [], menu_item=grill_item, station=deli)
-    direct_only_review = make_review("Special sandwich", [], station=deli)
-
-    deli_filtered = filter_reviews_by_stations(Review.objects.all(), [str(deli.pk)])
-    grill_filtered = filter_reviews_by_stations(Review.objects.all(), [str(grill.pk)])
-
-    assert list(deli_filtered) == [direct_only_review, override_review]
-    assert list(grill_filtered) == []
-
-
-def test_group_reviews_by_station_prefers_direct_station_over_menu_item_station() -> (
-    None
-):
-    grill = Station.objects.create(name="Grill")
-    deli = Station.objects.create(name="Deli")
-    grill_item = MenuItem.objects.create(
-        food_item=FoodItem.objects.create(name="House wrap"), station=grill
-    )
-    override_review = make_review("House wrap", [], menu_item=grill_item, station=deli)
-
-    groups = group_reviews_by_station(
-        list(Review.objects.select_related("station", "menu_item__station"))
-    )
-
-    assert len(groups) == 1
-    assert groups[0]["name"] == "Deli"
-    assert groups[0]["reviews"] == [override_review]

@@ -10,17 +10,11 @@ Display published dish reviews on `/reviews/` separated into station sections an
 - **`authenticated`**: Eligible signed-in campus users continue to own review submission and review reporting; no new write endpoints or permission boundaries are introduced.
 - The homepage (`/`) remains an ungrouped 3-item recent-review preview.
 
-## Station Attribution and Precedence
+## Station Attribution
 
-- `Review.station` is a nullable foreign key to `catalog.Station` (`on_delete=models.SET_NULL`, migration `reviews/migrations/0008_review_station.py`).
-- On `/reviews/`, the "Make a review" form renders an optional `Station` selector (`<select name="station">`) directly above `Dish name`.
-- When submitting a review:
-  - If the user selects a `Station`, `ReviewForm` saves it on `review.station` and prefers a `MenuItem` matching `(food_item__name__iexact, station)` when linking `review.menu_item`.
-  - If the user leaves `Station` blank and the submitted `dish_name` matches a `MenuItem` with a station (preferring stationed, active, most recent `available_on`, highest `id`), `ReviewForm` populates `review.station` from `matched_menu_item.station`.
-- Effective station precedence when filtering and grouping reviews:
-  1. `review.station` when set;
-  2. `review.menu_item.station` when `review.station` is `None`;
-  3. otherwise unassigned (`"Other"`).
+- Reviews derive their station from `review.menu_item.station` (`catalog.Station` via `catalog.MenuItem`).
+- New reviews are submitted against an active `MenuItem` selected in the `Dish` dropdown on `/reviews/` (which already displays each item's station and service window), so no separate `Review.station` foreign key or station selector is needed on the review form.
+- Legacy or unlinked reviews where `review.menu_item is None` or `review.menu_item.station is None` are grouped under `"Other"` when present.
 
 ## Filtering and Grouping Semantics
 
@@ -46,7 +40,7 @@ Display published dish reviews on `/reviews/` separated into station sections an
 - Users can filter `/reviews/` by station via the `Filter reviews by station` control (`review_station`), combine station and tag filters, and clear active filters.
 - Unknown or malformed `review_station` query parameters are ignored safely.
 - Invalid review form POST submissions re-render `/reviews/` with station-grouped reviews intact.
-- Submitting a review whose dish name matches both an unassigned `MenuItem` and a station-assigned `MenuItem` links the station-assigned `MenuItem`.
+- Submitting a review for an active `MenuItem` assigned to a station groups the new review under that station.
 
 ## Verification Commands
 

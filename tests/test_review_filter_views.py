@@ -2,31 +2,38 @@ import pytest
 from django.urls import reverse
 
 from accounts.models import User
-from catalog.models import FoodItem, MenuItem, Station
-from reviews.models import Review, Tag, TagCategory
+from catalog.models import FoodItem, MenuItem, Station, Tag, TagCategory
+from reviews.models import Review
 
 pytestmark = pytest.mark.django_db
 
 
 def create_review(
-    dish_name: str, tags: list[Tag], menu_item: MenuItem | None = None
+    dish_name: str,
+    tags: list[Tag],
+    menu_item: MenuItem | None = None,
+    *,
+    link_menu_item: bool = True,
 ) -> Review:
-    review = Review.objects.create(
-        menu_item=menu_item,
+    if menu_item is None and link_menu_item:
+        food_item = FoodItem.objects.create(name=dish_name)
+        food_item.tags.set(tags)
+        menu_item = MenuItem.objects.create(food_item=food_item)
+    return Review.objects.create(
         dish_name=dish_name,
-        reviewer_name="Avery",
+        menu_item=menu_item,
         rating=4,
         text=f"Review of {dish_name}",
     )
-    review.tags.set(tags)
-    return review
 
 
-def test_home_filters_reviews_by_selected_tag(client) -> None:
+def test_reviews_filter_by_selected_food_item_tag(client) -> None:
     category = TagCategory.objects.create(name="Dietary")
     vegetarian = Tag.objects.create(category=category, name="Vegetarian")
-    create_review("Veggie bowl", [vegetarian])
+    create_review("Veggie bowl", [])
     create_review("Chicken bowl", [])
+    Review.objects.create(dish_name="Unlinked dish", rating=4, text="Older review")
+    FoodItem.objects.get(name="Veggie bowl").tags.add(vegetarian)
 
     response = client.get("/reviews/", {"review_tag": str(vegetarian.pk)})
 
@@ -34,6 +41,7 @@ def test_home_filters_reviews_by_selected_tag(client) -> None:
     content = response.content.decode()
     assert "Veggie bowl" in content
     assert "Chicken bowl" not in content
+    assert "Unlinked dish" not in content
     assert 'class="tag-dropdown review-filter__dropdown"' in content
     assert "Filter reviews by tag" in content
     selected_tag_html = content.split(f'id="review-tag-{vegetarian.pk}"', 1)[1]
@@ -41,7 +49,7 @@ def test_home_filters_reviews_by_selected_tag(client) -> None:
     assert "checked" in selected_tag_html[:220]
 
 
-def test_home_ignores_unknown_review_tag_filter(client) -> None:
+def test_reviews_ignore_unknown_tag_filter(client) -> None:
     create_review("Chicken bowl", [])
 
     response = client.get("/reviews/", {"review_tag": "not-a-tag"})
@@ -62,7 +70,7 @@ def test_reviews_page_groups_reviews_by_station_and_places_other_last(client) ->
     )
     create_review("Black bean burger", [], menu_item=grill_item)
     create_review("Tofu stir fry", [], menu_item=wok_item)
-    create_review("Mystery dessert", [])
+    create_review("Mystery dessert", [], link_menu_item=False)
 
     response = client.get(reverse("reviews"))
 
@@ -93,7 +101,7 @@ def test_reviews_page_filters_reviews_by_selected_station(client) -> None:
     )
     create_review("Black bean burger", [], menu_item=grill_item)
     create_review("Tofu stir fry", [], menu_item=wok_item)
-    create_review("Mystery dessert", [])
+    create_review("Mystery dessert", [], link_menu_item=False)
 
     response = client.get(reverse("reviews"), {"review_station": str(grill.pk)})
 
@@ -116,15 +124,17 @@ def test_reviews_page_combines_station_and_tag_filters(client) -> None:
     grill_veggie = MenuItem.objects.create(
         food_item=FoodItem.objects.create(name="Veggie burger"), station=grill
     )
+    grill_veggie.food_item.tags.add(vegetarian)
     grill_beef = MenuItem.objects.create(
         food_item=FoodItem.objects.create(name="Beef burger"), station=grill
     )
     wok_veggie = MenuItem.objects.create(
         food_item=FoodItem.objects.create(name="Veggie stir fry"), station=wok
     )
-    create_review("Veggie burger", [vegetarian], menu_item=grill_veggie)
+    wok_veggie.food_item.tags.add(vegetarian)
+    create_review("Veggie burger", [], menu_item=grill_veggie)
     create_review("Beef burger", [], menu_item=grill_beef)
-    create_review("Veggie stir fry", [vegetarian], menu_item=wok_veggie)
+    create_review("Veggie stir fry", [], menu_item=wok_veggie)
 
     response = client.get(
         reverse("reviews"),
@@ -186,49 +196,10 @@ def test_invalid_review_submission_still_renders_station_grouped_reviews(
 
     response = client.post(
         reverse("reviews"),
-        {"dish_name": "Invalid dish", "reviewer_name": "Avery", "rating": 0},
+        {"rating": 0},
     )
 
     assert response.status_code == 200
     content = response.content.decode()
     assert f'<h3 id="station-{grill.pk}"' in content
     assert "Black bean burger" in content
-
-
-def test_reviews_page_renders_station_selector_above_dish_name_and_saves_station(
-    client,
-) -> None:
-    station = Station.objects.create(name="Main Grill")
-    client.force_login(
-        User.objects.create_user(
-            username="station-selector-student",
-            email="station-selector-student@csuchico.edu",
-            password="unused",
-        )
-    )
-
-    get_response = client.get(reverse("reviews"))
-    assert get_response.status_code == 200
-    get_content = get_response.content.decode()
-    assert 'id="id_station"' in get_content
-    assert "Select a station (optional)" in get_content
-    assert get_content.index('id="id_station"') < get_content.index('id="id_dish_name"')
-
-    post_response = client.post(
-        reverse("reviews"),
-        {
-            "station": str(station.pk),
-            "dish_name": "Grilled cheese",
-            "reviewer_name": "Avery",
-            "rating": 5,
-            "text": "Crisp and melty.",
-        },
-        follow=True,
-    )
-
-    assert post_response.status_code == 200
-    review = Review.objects.get()
-    assert review.station == station
-    feed_html = post_response.content.decode().split('id="review-feed-heading"', 1)[1]
-    assert f'<h3 id="station-{station.pk}"' in feed_html
-    assert "Grilled cheese" in feed_html

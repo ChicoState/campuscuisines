@@ -14,7 +14,6 @@ pytestmark = pytest.mark.django_db
 def create_review() -> Review:
     return Review.objects.create(
         dish_name="Mushroom ramen",
-        reviewer_name="Avery",
         rating=4,
         text="Warm, savory, and excellent.",
     )

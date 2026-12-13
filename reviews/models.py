@@ -5,22 +5,12 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-from catalog.models import Tag, TagCategory
 from core.models import ImageAsset
-
-__all__ = ["Report", "Review", "ReviewImage", "Tag", "TagCategory"]
 
 
 class Review(models.Model):
     objects: models.Manager
 
-    station = models.ForeignKey(
-        "catalog.Station",
-        blank=True,
-        null=True,
-        on_delete=models.SET_NULL,
-        related_name="reviews",
-    )
     menu_item = models.ForeignKey(
         "catalog.MenuItem",
         blank=True,
@@ -29,12 +19,17 @@ class Review(models.Model):
         related_name="reviews",
     )
     dish_name = models.CharField(max_length=100)
-    reviewer_name = models.CharField(max_length=50)
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="reviews",
+    )
     rating = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
     text = models.TextField(max_length=500)
-    tags = models.ManyToManyField(Tag, blank=True, related_name="reviews")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

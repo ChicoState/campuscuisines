@@ -10,6 +10,7 @@ from accounts.access import (
     is_eligible_user,
     redirect_to_eligible_login,
 )
+from catalog.filters import get_selected_tag_ids, get_tag_groups
 from catalog.forms import MEAL_PERIOD_SCHEDULES, FoodItemForm
 from catalog.models import MenuItem, Station
 from core.forms import ImageAssetUploadForm
@@ -19,7 +20,6 @@ from reviews.filters import (
     filter_reviews_by_selected_station_ids,
     filter_reviews_by_selected_tag_ids,
     get_selected_station_ids,
-    get_selected_tag_ids,
     group_reviews_by_station,
 )
 from reviews.forms import ReportForm, ReviewForm
@@ -167,7 +167,12 @@ def report_review(request, pk: int):
 
 
 def _handle_review_submission(request, template_name="core/reviews.html"):
-    form = ReviewForm(request.POST, request.FILES, allow_image_upload=settings.DEBUG)
+    form = ReviewForm(
+        request.POST,
+        request.FILES,
+        instance=Review(reviewer=request.user),
+        allow_image_upload=settings.DEBUG,
+    )
     if form.is_valid():
         with transaction.atomic():  # type: ignore[reportGeneralTypeIssues]
             review = form.save()
@@ -206,10 +211,8 @@ def _reviews_page_context(
     return {
         "form": form,
         "allow_image_upload": settings.DEBUG,
-        "menu_items": MenuItem.objects.select_related("food_item").order_by(
-            "food_item__name", "id"
-        ),
         "reviews": filtered_reviews,
+        "review_filter_tag_groups": get_tag_groups(),
         "station_review_groups": group_reviews_by_station(filtered_reviews),
         "stations": list(Station.objects.order_by("name")),
         "selected_review_tag_ids": selected_review_tag_ids,
@@ -233,9 +236,9 @@ def _reviews_with_images(
     selected_review_tag_ids = selected_review_tag_ids or set()
     selected_station_ids = selected_station_ids or set()
     filtered_queryset = filter_reviews_by_selected_tag_ids(
-        Review.objects.select_related("station", "menu_item__station").prefetch_related(
-            review_images
-        ),
+        Review.objects.select_related(
+            "reviewer", "menu_item__station"
+        ).prefetch_related(review_images),
         selected_review_tag_ids,
     )  # type: ignore[reportAttributeAccessIssue]
     filtered_queryset = filter_reviews_by_selected_station_ids(
