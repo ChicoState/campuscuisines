@@ -8,12 +8,13 @@ This plan builds on the [infrastructure plan](../infrastructure_plan.md). The re
 
 | Resource | Recommended setting |
 | --- | --- |
-| Region | `us-west1` (Oregon) for Cloud Run, Cloud SQL, and the photo bucket |
+| Region | `us-west1` (Oregon) for Cloud Run, Cloud SQL, Artifact Registry, and the photo bucket |
 | Cloud Run service | `campus-cuisines`, built-in HTTPS URL, public access, port `8080`, request-based billing, 1 vCPU, 512 MiB RAM, 0 minimum instances, 2 maximum instances |
 | Cloud SQL | `campus-cuisines-db`, PostgreSQL 17, Enterprise edition, single zone, `db-f1-micro`, 10 GB SSD, automated backups, and a dedicated database and application user |
 | Cloud Run migration job | `campus-cuisines-migrate`, one task, using the release image and the same Cloud SQL instance as the web service |
 | Cloud Storage | `campuscuisines-photos`, private regional Standard bucket for review photos, with uniform bucket-level access and public access prevention |
-| GitHub Container Registry | Public package `ghcr.io/chicostate/campuscuisines`. Publish release tags and deploy by image digest. |
+| GitHub Container Registry | Private release package `ghcr.io/chicostate/campuscuisines`. Publish release tags and record the digest of the scanned image. |
+| Artifact Registry | Standard private Docker repository `campus-cuisines`. Cloud Run imports the verified copy from `us-west1-docker.pkg.dev/campuscuisines/campus-cuisines/campus-cuisines`. |
 | Secret Manager | Store the Django signing key, database credentials, and Google OAuth client secret. Keep the Django key stable across releases. |
 
 Attach Cloud SQL to the web service and migration job. Use the socket directory `/cloudsql/PROJECT_ID:us-west1:INSTANCE_NAME`. Give the web and migration identities Cloud SQL Client access and access to their required secrets. Give the web identity bucket-scoped object access and permission to sign through the IAM Credentials API. Keep the GitHub deployer identity separate from the application identities. [Cloud Run regions](https://docs.cloud.google.com/run/docs/locations) · [Cloud SQL connection guide](https://docs.cloud.google.com/sql/docs/postgres/connect-run) · [Cloud Run secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets) · [Cloud Storage access](https://docs.cloud.google.com/storage/docs/public-access-prevention) · [Signing permissions](https://docs.cloud.google.com/storage/docs/authentication/creating-signatures)
@@ -52,6 +53,10 @@ GCP provider accepts manual runs of the repository's `release.yml` on those
 branches in that environment. Set these GitHub Actions repository variables.
 [Google's GitHub federation guide](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
 
+`github-deployer` has Artifact Registry Writer on the deployment repository. The
+workflow uses `GITHUB_TOKEN` to read the private GHCR package and Google federation
+to authenticate to Artifact Registry. [Artifact Registry permissions](https://docs.cloud.google.com/artifact-registry/docs/docker/pushing-and-pulling)
+
 | Variable | Value |
 | --- | --- |
 | `GCP_PROJECT_ID` | `campuscuisines` |
@@ -61,8 +66,8 @@ branches in that environment. Set these GitHub Actions repository variables.
 | `GOOGLE_OAUTH_CLIENT_ID` | Demo OAuth web client ID |
 
 1. Register `https://campus-cuisines-70641005582.us-west1.run.app/accounts/google/login/callback/` as the OAuth redirect URI.
-2. In GitHub Actions, select **Release to Cloud Run**, choose the branch, and enter a version such as `v0.1.0-rc.1`. On the first run, select **Publish the GHCR image without deploying**. The [workflow](../.github/workflows/release.yml) runs the release checks, builds and scans the image, and publishes it to GHCR.
-3. In the GHCR package settings, change visibility to **Public**, then dispatch the workflow with **Publish the GHCR image without deploying** cleared. Before migrating, the workflow verifies that the image can be pulled anonymously.
+2. In GitHub Actions, select **Release to Cloud Run**, choose the branch, and enter a version such as `v0.1.0-rc.1`. Leave **Publish the GHCR image without deploying** unchecked for a full release. The [workflow](../.github/workflows/release.yml) runs the release checks, builds and scans the image, and publishes it to private GHCR.
+3. The deployment job copies the GHCR image by digest to private Artifact Registry and verifies that the destination tag resolves to the same digest before running migrations. [Cloud Run image integration](https://docs.cloud.google.com/artifact-registry/docs/integrate-cloud-run)
 4. The workflow waits for `python manage.py migrate --noinput` to complete in the Cloud Run job, deploys the same digest, and checks the homepage, sign-in page, and collected CSS. If the smoke checks fail and a previous revision served traffic, the workflow restores the previous traffic allocation. Review migrations for compatibility with the previous release. [Cloud Run job execution](https://docs.cloud.google.com/run/docs/execute/jobs)
 
 ## Demo verification and teardown

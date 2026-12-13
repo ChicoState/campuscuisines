@@ -106,7 +106,7 @@ These are developer-workstation prerequisites that will not be supplied by the p
 - **Bind mounts and named volumes:** Bind mount source only in development; named volumes retain local database/object-storage data; production is stateless except for external stores.
 - **Environment-variable and secret handling:** Read configuration at runtime; use untracked local environment values for development and Cloud Run secret references in production.
 - **Local database or service containers:** Compose runs PostgreSQL and the object-storage emulator; test jobs use service containers when needed.
-- **Production image or non-container release path:** Publish a versioned Docker image to GitHub Container Registry and deploy its immutable digest to Cloud Run.
+- **Production image or non-container release path:** Publish a versioned Docker image to private GitHub Container Registry, copy the scanned image by digest to private Artifact Registry, and deploy that digest to Cloud Run.
 - **Build stages and hardening:** Use multi-stage builds, minimal runtime base, a non-root user, `.dockerignore`, health/readiness endpoint, pinned base-image policy, and no embedded secrets.
 - **Planned future development command:** `docker compose up --build` (run only during implementation/development).
 - **Planned future production or packaging command:** `docker build --tag <registry>/<project>/campus-cuisines:<version> .` (run only from the future release workflow or approved release process).
@@ -137,11 +137,11 @@ These are developer-workstation prerequisites that will not be supplied by the p
 
 - **Workflow file:** `.github/workflows/release.yml`
 - **Release trigger:** Manual `workflow_dispatch` with an explicit version from `main` or `chore/deployment`, with the `production` environment gating cloud deployment.
-- **Release destination:** Public GitHub Container Registry package and Google Cloud Run.
+- **Release destination:** Private GitHub Container Registry package, private Artifact Registry deployment repository, and Google Cloud Run.
 - **Runner or matrix:** `ubuntu-latest`; use Google’s supported authentication/deployment actions and avoid long-lived cloud keys.
 - **Planned jobs in order:**
   1. Validate the branch and version and rerun relevant format, analysis, test, coverage, and Docker build checks.
-  2. Scan the image with Trivy and publish it to GitHub Container Registry using the workflow token. Authenticate to Google Cloud through Workload Identity Federation for deployment.
+  2. Scan the image with Trivy and publish it to GitHub Container Registry using the workflow token. Authenticate to Google Cloud through Workload Identity Federation, copy the GHCR image by digest to Artifact Registry, and verify the destination digest.
   3. Run reviewed Django migrations as a controlled one-off job against production PostgreSQL, when required.
   4. Deploy the immutable image digest to Cloud Run under the protected production environment.
   5. Check the HTTPS homepage, sign-in page, and collected CSS, then record the deployed digest in the workflow summary.
@@ -157,7 +157,7 @@ These are developer-workstation prerequisites that will not be supplied by the p
 | Name | Type | Purpose |
 |---|---|---|
 | `GCP_PROJECT_ID` | Repository variable | Target Google Cloud project identifier |
-| `GCP_REGION` | Repository variable | Cloud Run and Cloud SQL region |
+| `GCP_REGION` | Repository variable | Cloud Run, Cloud SQL, and Artifact Registry region |
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Repository variable | GitHub Actions workload-identity provider resource name |
 | `GCP_SERVICE_ACCOUNT` | Repository variable | Least-privilege deployer service-account email |
 | `production` | GitHub environment | Approval gate and production-scoped configuration |
@@ -167,7 +167,7 @@ These are developer-workstation prerequisites that will not be supplied by the p
 | `GOOGLE_OAUTH_CLIENT_SECRET` | Cloud secret | Demo OAuth web client secret injected at runtime |
 | `GOOGLE_CLOUD_STORAGE_BUCKET` | Cloud Run runtime setting | Private photo bucket accessed through the service identity |
 | `GITLEAKS_LICENSE` | Repository or organization secret | Required by the Gitleaks Action when this repository belongs to a GitHub organization; never commit the license value |
-| Google Cloud project and billing account | Provider account | Enable Cloud Run, managed PostgreSQL, Cloud Storage, and Secret Manager |
+| Google Cloud project and billing account | Provider account | Enable Cloud Run, Artifact Registry, managed PostgreSQL, Cloud Storage, and Secret Manager |
 | GitHub Advanced Security availability | GitHub account/entitlement | Enable CodeQL code-scanning results where required by repository policy |
 
 ## 11. Planned Repository Artifacts - Not Created by This Skill

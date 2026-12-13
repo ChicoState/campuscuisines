@@ -325,8 +325,8 @@ Follow the [GCP demo deployment plan](docs/gcp-demo-deployment-plan.md) to confi
 the GitHub `production` environment and repository variables, Cloud SQL, Google
 OAuth, the private photo bucket, and Secret Manager. Dispatch **Release to Cloud
 Run** manually from `main` or `chore/deployment`. Both refs target the same demo
-service and database. On the first run, select **Publish the GHCR image without
-deploying**, then make the package public. Rerun with deployment enabled after it
-can be pulled anonymously.
+service and database. Leave **Publish the GHCR image without deploying** unchecked
+for a full release. The deployment job copies the scanned image by digest from
+private GHCR to private Artifact Registry before running migrations and deploying.
 
 The pull-request secret scan uses Gitleaks v3. If this repository is owned by a GitHub organization, obtain a Gitleaks license and save it in **Settings → Secrets and variables → Actions** as the repository or organization secret `GITLEAKS_LICENSE`; do not place the license in this repository. Personal-account repositories do not require that secret.

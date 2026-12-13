@@ -120,7 +120,7 @@ jobs:
           echo "Published \`$IMAGE@$digest\`." >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    name: Migrate and deploy
+    name: Copy image, migrate, and deploy
     if: ${{ !inputs.publish_only }}
     needs: publish
     runs-on: ubuntu-latest
@@ -130,22 +130,24 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      packages: read
     env:
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       GCP_REGION: ${{ vars.GCP_REGION }}
       GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
       GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
       GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
-      IMAGE: ${{ needs.publish.outputs.image }}
+      GHCR_IMAGE: ${{ needs.publish.outputs.image }}
+      VERSION: ${{ inputs.version }}
       CLOUD_RUN_SERVICE: campus-cuisines
       MIGRATION_JOB: campus-cuisines-migrate
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Validate deployment configuration and public image
+      - name: Validate deployment configuration
         run: |
-          for variable in GCP_PROJECT_ID GCP_REGION GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT GOOGLE_OAUTH_CLIENT_ID IMAGE; do
+          for variable in GCP_PROJECT_ID GCP_REGION GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT GOOGLE_OAUTH_CLIENT_ID GHCR_IMAGE; do
             if [[ -z "${!variable}" ]]; then
               echo "::error::$variable is required for deployment."
               exit 1
@@ -158,16 +160,43 @@ jobs:
           project_number="${BASH_REMATCH[1]}"
           echo "CLOUD_RUN_HOST=$CLOUD_RUN_SERVICE-$project_number.$GCP_REGION.run.app" >> "$GITHUB_ENV"
           echo "CLOUD_SQL_INSTANCE=$GCP_PROJECT_ID:$GCP_REGION:campus-cuisines-db" >> "$GITHUB_ENV"
-          anonymous_config=$(mktemp -d)
-          if ! docker --config "$anonymous_config" manifest inspect "$IMAGE" >/dev/null; then
-            echo "::error::Cloud Run needs an anonymously readable GHCR image. Make the package public and run again."
-            exit 1
-          fi
+      - name: Install crane
+        run: |
+          archive="$RUNNER_TEMP/go-containerregistry.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0 "$archive" \
+            | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" crane
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v3
+      - name: Copy the scanned image to private Artifact Registry
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          source_digest="${GHCR_IMAGE##*@}"
+          if [[ ! "$source_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The GHCR source must specify an image digest."
+            exit 1
+          fi
+          artifact_host="$GCP_REGION-docker.pkg.dev"
+          destination="$artifact_host/$GCP_PROJECT_ID/campus-cuisines/campus-cuisines"
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | crane auth login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          gcloud auth configure-docker "$artifact_host" --quiet
+          crane copy "$GHCR_IMAGE" "$destination:$VERSION"
+          if [[ "$(crane digest "$destination:$VERSION")" != "$source_digest" ]]; then
+            echo "::error::The Artifact Registry image digest does not match the scanned GHCR image."
+            exit 1
+          fi
+          echo "DEPLOY_IMAGE=$destination@$source_digest" >> "$GITHUB_ENV"
       - name: Save current Cloud Run traffic targets
         id: previous
         run: |
@@ -179,7 +208,7 @@ jobs:
         run: |
           gcloud run jobs deploy "$MIGRATION_JOB" \
             --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --quiet \
-            --image="$IMAGE" \
+            --image="$DEPLOY_IMAGE" \
             --service-account="campus-cuisines-migrate@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
             --set-cloudsql-instances="$CLOUD_SQL_INSTANCE" \
             --set-env-vars="DJANGO_DEBUG=false,CLOUD_SQL_SOCKET_DIR=/cloudsql/$CLOUD_SQL_INSTANCE" \
@@ -197,7 +226,7 @@ jobs:
           env_vars+=",GOOGLE_OAUTH_ALLOWED_EMAIL_DOMAINS=csuchico.edu,GOOGLE_OAUTH_CLIENT_ID=$GOOGLE_OAUTH_CLIENT_ID"
           gcloud run deploy "$CLOUD_RUN_SERVICE" \
             --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --quiet \
-            --image="$IMAGE" \
+            --image="$DEPLOY_IMAGE" \
             --service-account="campus-cuisines-web@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
             --execution-environment=gen2 --port=8080 --cpu=1 --memory=512Mi \
             --cpu-throttling --min=0 --max=2 --ingress=all --no-invoker-iam-check \
@@ -218,7 +247,8 @@ jobs:
               exit 1
             fi
           done
-          echo "Deployed [$CLOUD_RUN_SERVICE](https://$CLOUD_RUN_HOST) from \`$IMAGE\`." >> "$GITHUB_STEP_SUMMARY"
+          printf 'Deployed [%s](https://%s) from `%s`.\n' \
+            "$CLOUD_RUN_SERVICE" "$CLOUD_RUN_HOST" "$DEPLOY_IMAGE" >> "$GITHUB_STEP_SUMMARY"
       - name: Restore previous traffic after a failed smoke test
         if: ${{ failure() && steps.smoke.outcome == 'failure' && steps.previous.outputs.targets != '' }}
         env:

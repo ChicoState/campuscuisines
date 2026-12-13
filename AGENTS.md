@@ -25,7 +25,7 @@ This repository has a Django application foundation for Campus Cuisines. Read `i
 - `compose.yml`, `Dockerfile`, `.dockerignore`, `.env.example`: local Django/PostgreSQL/MinIO services and production-image configuration.
 - `scripts/`: configuration verifier and Compose smoke test.
 - `tests/`: infrastructure, image-asset, review, view, and browser tests.
-- `.github/workflows/`: PR quality checks and the manual GHCR and Cloud Run release workflow. See `docs/gcp-demo-deployment-plan.md` for configuration and branch access.
+- `.github/workflows/`: PR quality checks and the manual Cloud Run release workflow. Releases publish to private GHCR and copy the verified digest to private Artifact Registry for deployment. See `docs/gcp-demo-deployment-plan.md` for configuration and branch access.
 - `.agents/skills/`: local skill instructions.
 
 ## Required workflow
