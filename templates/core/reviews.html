@@ -19,14 +19,14 @@
         {% csrf_token %}
         {{ form.non_field_errors }}
         <div class="form-field">
+          {{ form.menu_item.label_tag }}
+          {{ form.menu_item }}
+          {{ form.menu_item.errors }}
+        </div>
+        <div class="form-field">
           <label for="{{ form.dish_name.id_for_label }}">{{ form.dish_name.label }}</label>
           {{ form.dish_name }}
-          <datalist id="menu-item-suggestions">
-            {% for menu_item in menu_items %}
-              <option value="{{ menu_item.food_item.name }}"></option>
-            {% endfor %}
-          </datalist>
-          <p id="dish-name-help" class="form-help">Start typing to see menu items, or enter a new dish name.</p>
+          <p id="dish-name-help" class="form-help">Enter a dish name if you’re reviewing something else.</p>
           {{ form.dish_name.errors }}
         </div>
         <div class="form-field">

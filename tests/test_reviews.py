@@ -48,14 +48,14 @@ def test_review_form_saves_selected_tags() -> None:
     assert list(review.tags.all()) == [contains_peanuts, vegetarian]
 
 
-def test_review_form_links_a_matching_menu_item() -> None:
+def test_review_form_uses_selected_menu_item_name() -> None:
     menu_item = MenuItem.objects.create(
         food_item=FoodItem.objects.create(name="Vegetarian pad thai")
     )
 
     form = ReviewForm(
         data={
-            "dish_name": "vegetarian pad thai",
+            "menu_item": menu_item.pk,
             "reviewer_name": "Avery",
             "rating": 5,
             "text": "Great texture and flavor.",
@@ -66,9 +66,13 @@ def test_review_form_links_a_matching_menu_item() -> None:
     review = form.save()
 
     assert review.menu_item == menu_item
+    assert review.dish_name == "Vegetarian pad thai"
 
 
-def test_review_form_allows_a_dish_without_a_matching_menu_item() -> None:
+def test_review_form_keeps_free_text_unlinked_even_when_the_name_matches() -> None:
+    MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Temporary chef special")
+    )
     form = ReviewForm(
         data={
             "dish_name": "Temporary chef special",
@@ -82,6 +86,27 @@ def test_review_form_allows_a_dish_without_a_matching_menu_item() -> None:
     review = form.save()
 
     assert review.menu_item is None
+
+
+@pytest.mark.parametrize("selection", ["unknown", "inactive"])
+def test_review_form_rejects_unavailable_menu_item_choices(selection: str) -> None:
+    draft = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Draft special"),
+        is_active=False,
+    )
+    form = ReviewForm(
+        data={
+            "menu_item": draft.pk if selection == "inactive" else draft.pk + 1,
+            "dish_name": "Draft special",
+            "reviewer_name": "Avery",
+            "rating": 5,
+            "text": "Great texture and flavor.",
+        }
+    )
+
+    assert not form.is_valid()
+    assert form.errors is not None
+    assert "menu_item" in form.errors
 
 
 def test_review_form_rejects_unknown_tags() -> None:

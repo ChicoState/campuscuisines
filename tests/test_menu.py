@@ -6,6 +6,7 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import User
 from catalog.models import FoodItem, MenuItem, Station
 from reviews.models import Review
 
@@ -31,6 +32,7 @@ def meal_section(html, meal):
 @pytest.mark.parametrize(
     ("day", "opens", "closes", "opening_label", "closing_label"),
     [
+        (date(2026, 11, 29), time(10), time(22), "10:00 AM", "10:00 PM"),
         (date(2026, 12, 7), time(7, 30), time(22), "7:30 AM", "10:00 PM"),
         (date(2026, 12, 10), time(7, 30), time(22), "7:30 AM", "10:00 PM"),
         (FRIDAY, time(7, 30), time(21), "7:30 AM", "9:00 PM"),
@@ -133,6 +135,42 @@ def test_menu_uses_campus_date_even_when_django_uses_utc(client, monkeypatch):
     assert "No items scheduled" in meal_section(html, "lunch")
 
 
+@pytest.mark.parametrize("day", range(21, 29))
+def test_menu_honors_november_closure_even_without_servings(client, monkeypatch, day):
+    closure_date = date(2026, 11, day)
+    html = get_menu(client, monkeypatch, closure_date, time(12))
+    assert "Éstom Jámani is closed today." in html
+    assert "Available now" not in html
+
+    if day == 27:
+        MenuItem.objects.create(
+            food_item=FoodItem.objects.create(name="Scheduled closure special"),
+            available_on=closure_date,
+            available_from=time(11),
+            available_until=time(14),
+        )
+        html = get_menu(client, monkeypatch, closure_date, time(12))
+        assert "Scheduled closure special" not in html
+        assert "Available now" not in html
+
+
+def test_menu_clips_lunch_and_omits_dinner_on_early_closing_date(client, monkeypatch):
+    early_close = date(2026, 11, 20)
+    MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Afternoon stew"),
+        available_on=early_close,
+        available_from=time(14),
+        available_until=time(18),
+    )
+    html = get_menu(client, monkeypatch, early_close, time(14, 59))
+    lunch = meal_section(html, "lunch")
+    assert "11:00 AM–3:00 PM" in lunch
+    assert "2:00 PM–3:00 PM" in lunch
+    assert "Available now" in lunch
+    assert 'id="dinner"' not in html
+    assert "Available now" not in get_menu(client, monkeypatch, early_close, time(15))
+
+
 def test_ratings_follow_food_item_links_across_dates_and_stations(client, monkeypatch):
     grill = Station.objects.create(name="Grill")
     deli = Station.objects.create(name="Deli")
@@ -177,7 +215,6 @@ def test_ratings_follow_food_item_links_across_dates_and_stations(client, monkey
         (combined, 5),
         (past_serving, 4),
         (past_serving, 4),
-        (different_dish, 1),
         (None, 1),
     ):
         Review.objects.create(
@@ -187,6 +224,24 @@ def test_ratings_follow_food_item_links_across_dates_and_stations(client, monkey
             menu_item=serving,
             rating=rating,
         )
+
+    client.force_login(
+        User.objects.create_user(username="student", email="student@csuchico.edu")
+    )
+    response = client.post(
+        reverse("reviews"),
+        {
+            "menu_item": different_dish.pk,
+            "dish_name": "Tomato soup",
+            "reviewer_name": "Student",
+            "text": "Review for the breakfast soup",
+            "rating": 1,
+        },
+    )
+    assert response.status_code == 302
+    assert Review.objects.get(text="Review for the breakfast soup").menu_item == (
+        different_dish
+    )
 
     html = get_menu(client, monkeypatch, FRIDAY, time(12))
     breakfast, lunch, dinner = (meal_section(html, meal) for meal in MEALS)

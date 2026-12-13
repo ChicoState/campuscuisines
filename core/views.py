@@ -54,9 +54,6 @@ def reviews(request):
         {
             "form": ReviewForm(allow_image_upload=settings.DEBUG),
             "allow_image_upload": settings.DEBUG,
-            "menu_items": MenuItem.objects.select_related("food_item").order_by(
-                "food_item__name", "id"
-            ),
             "reviews": _reviews_with_images(selected_review_tag_ids),
             "selected_review_tag_ids": selected_review_tag_ids,
         },
@@ -190,9 +187,6 @@ def _handle_review_submission(request, template_name="core/reviews.html"):
         {
             "form": form,
             "allow_image_upload": settings.DEBUG,
-            "menu_items": MenuItem.objects.select_related("food_item").order_by(
-                "food_item__name", "id"
-            ),
             "reviews": _reviews_with_images(),
         },
     )

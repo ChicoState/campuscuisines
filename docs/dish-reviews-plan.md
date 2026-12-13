@@ -15,6 +15,12 @@ page contains the review form and newest-first public feed. Eligible signed-in
 users can submit a dish name, reviewer name, a whole 1–5 star rating, and
 up-to-500-character review; valid submissions publish immediately.
 
+Eligible reviewers can choose a menu serving by ID or enter a dish name. The
+picker shows the serving date, time, and station when present. A selected
+serving supplies the review’s dish name and contributes to that FoodItem’s
+rating. Free-text reviews publish without a catalog link, even when their
+names match a catalog entry.
+
 This plan does not define the separate catalog/menu feature, which now owns
 FoodItems, MenuItems, stations, and FoodItem tags. Review filtering, moderation,
 favorites, production uploads, or rate limiting are not included. The later

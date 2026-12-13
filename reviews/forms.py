@@ -1,5 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.utils.formats import date_format, time_format
 
 from catalog.filters import get_tag_groups
 from catalog.models import MenuItem, Tag
@@ -16,7 +17,29 @@ RATING_CHOICES = [
 ]
 
 
+class ReviewMenuItemChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, serving: MenuItem) -> str:
+        label = str(serving.food_item)
+        if serving.available_on:
+            label += f" — {date_format(serving.available_on, 'M j, Y')}"
+        if serving.available_from and serving.available_until:
+            start = time_format(serving.available_from, "g:i A")
+            end = time_format(serving.available_until, "g:i A")
+            label += f", {start}–{end}"
+        if serving.station:
+            label += f" · {serving.station}"
+        return label
+
+
 class ReviewForm(forms.ModelForm):
+    menu_item = ReviewMenuItemChoiceField(
+        queryset=MenuItem.objects.filter(is_active=True)
+        .select_related("food_item", "station")
+        .order_by("food_item__name", "-available_on", "available_from", "id"),
+        required=False,
+        label="Menu dish",
+        empty_label="Select a menu dish",
+    )
     tags = forms.ModelMultipleChoiceField(
         queryset=Tag.objects.none(),
         required=False,
@@ -32,7 +55,7 @@ class ReviewForm(forms.ModelForm):
     def __init__(self, *args, allow_image_upload: bool = False, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.allow_image_upload = allow_image_upload
-        self.matched_menu_item: MenuItem | None = None
+        self.fields["dish_name"].required = False
         tags = Tag.objects.select_related("category")
         self.fields["tags"].queryset = tags
         self.tag_groups = get_tag_groups()
@@ -45,22 +68,14 @@ class ReviewForm(forms.ModelForm):
             if str(tag.pk) in selected_tag_ids
         }
 
-    def clean_dish_name(self):
-        dish_name = self.cleaned_data["dish_name"]
-        self.matched_menu_item = (
-            MenuItem.objects.select_related("food_item")
-            .filter(food_item__name__iexact=dish_name)
-            .first()
-        )
-        return dish_name
-
-    def save(self, commit: bool = True):
-        review = super().save(commit=False)
-        review.menu_item = self.matched_menu_item
-        if commit:
-            review.save()
-            self.save_m2m()
-        return review
+    def clean(self):
+        cleaned_data = super().clean()
+        if "dish_name" in cleaned_data and "menu_item" in cleaned_data:
+            if serving := cleaned_data["menu_item"]:
+                cleaned_data["dish_name"] = serving.food_item.name
+            elif not cleaned_data["dish_name"]:
+                self.add_error("dish_name", "Select a menu dish or enter a dish name.")
+        return cleaned_data
 
     def clean_image(self):
         image = self.cleaned_data.get("image")
@@ -75,13 +90,12 @@ class ReviewForm(forms.ModelForm):
 
     class Meta:
         model = Review
-        fields = ["dish_name", "reviewer_name", "rating", "text", "tags"]
+        fields = ["menu_item", "dish_name", "reviewer_name", "rating", "text", "tags"]
         widgets = {
             "dish_name": forms.TextInput(
                 attrs={
                     "autocomplete": "off",
                     "aria-describedby": "dish-name-help",
-                    "list": "menu-item-suggestions",
                 }
             ),
             "reviewer_name": forms.TextInput(attrs={"autocomplete": "name"}),

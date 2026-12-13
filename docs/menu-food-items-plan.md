@@ -46,12 +46,18 @@ Dinner from 4:00 PM to closing. The meal whose window includes the page load
 shows **Available now**, even if the section is empty. Each window includes its
 start and excludes its end. Empty sections say **No items scheduled**.
 
+Date-specific hours take precedence over the weekly schedule in campus local
+time. Éstom Jámani closes at 3:00 PM on November 20, 2026, is closed November
+21–28 inclusive, and opens 10:00 AM–10:00 PM on November 29. Closed dates show a
+closure message. On shortened dates, meal and serving windows end at closing
+and meals with no operating window are omitted.
+
 Only active servings scheduled for the campus date and overlapping operating
 hours appear. Each entry shows the dish name, station when assigned, hours,
 optional description, and rating. Every overlapping meal shows the full
 campus-clipped serving window. For example, a Friday 3:00–10:00 PM serving
 displays 3:00–9:00 PM in Lunch and Dinner. Order is by clipped start time,
-then menu item ID. Weekday hours apply when rendering the menu. Stored times
+then menu item ID. Operating hours apply when rendering the menu. Stored times
 continue to drive admin scheduling and the fixed suggestion presets above.
 
 Each FoodItem’s rating uses reviews linked through any of its stored servings

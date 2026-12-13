@@ -1,6 +1,6 @@
 import base64
 import os
-from datetime import time
+from datetime import date, time
 
 import pytest
 from django.conf import settings
@@ -245,9 +245,13 @@ def test_homepage_renders_in_chromium(live_server, client) -> None:
     spicy = Tag.objects.create(  # type: ignore[reportAttributeAccessIssue]
         category=dietary_category, name="Spicy"
     )
-    menu_item = MenuItem.objects.create(
-        food_item=FoodItem.objects.create(name="Mushroom ramen")
-    )
+    for day in (18, 19):
+        menu_item = MenuItem.objects.create(
+            food_item=FoodItem.objects.create(name="Mushroom ramen"),
+            available_on=date(2026, 11, day),
+            available_from=time(11),
+            available_until=time(14),
+        )
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -287,8 +291,17 @@ def test_homepage_renders_in_chromium(live_server, client) -> None:
         page.get_by_role("link", name="Reviews", exact=True).click()
         page.wait_for_load_state("networkidle")
         page.get_by_role("button", name="Make a review").click()
-        page.get_by_label("Dish name").fill("Mushroom ramen")
-        expect(page.locator("#menu-item-suggestions option")).to_have_count(1)
+        menu_picker = page.get_by_label("Menu dish")
+        expect(menu_picker.locator("option")).to_have_text(
+            [
+                "Select a menu dish",
+                "Mushroom ramen — Nov 19, 2026, 11:00 AM–2:00 PM",
+                "Mushroom ramen — Nov 18, 2026, 11:00 AM–2:00 PM",
+            ]
+        )
+        menu_picker.select_option(
+            label="Mushroom ramen — Nov 19, 2026, 11:00 AM–2:00 PM"
+        )
         page.get_by_label("Your name").fill("Avery")
         expect(page.get_by_role("radio")).to_have_count(5)
         stars = page.locator(".rating-picker__star")
