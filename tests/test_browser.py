@@ -735,3 +735,73 @@ def test_owner_can_render_an_unpublished_image_in_chromium(
         expect(page.get_by_role("img", name="A campus meal")).to_be_visible()
         assert not console_errors
         browser.close()
+
+
+@pytest.mark.browser
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    os.getenv("RUN_BROWSER_TESTS") != "true",
+    reason="Set RUN_BROWSER_TESTS=true after installing Chromium.",
+)
+def test_reviews_page_separates_and_filters_reviews_by_station(live_server) -> None:
+    grill = Station.objects.create(name="Grill")
+    wok = Station.objects.create(name="Wok Bar")
+    grill_item = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Black bean burger"), station=grill
+    )
+    wok_item = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Tofu stir fry"), station=wok
+    )
+    Review.objects.create(
+        menu_item=grill_item,
+        dish_name="Black bean burger",
+        rating=5,
+        text="Charred and flavorful.",
+    )
+    Review.objects.create(
+        menu_item=wok_item,
+        dish_name="Tofu stir fry",
+        rating=4,
+        text="Crisp vegetables and rich sauce.",
+    )
+    Review.objects.create(
+        dish_name="Pop-up cookie",
+        rating=4,
+        text="Warm out of the oven.",
+    )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        console_errors: list[str] = []
+        page.on(
+            "console",
+            lambda message: (
+                console_errors.append(message.text) if message.type == "error" else None
+            ),
+        )
+
+        page.goto(f"{live_server.url}/reviews/", wait_until="networkidle")
+        expect(page.get_by_role("heading", name="Grill", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Other", exact=True)).to_be_visible()
+
+        page.get_by_label("Filter reviews by station").select_option(str(grill.pk))
+        page.get_by_role("button", name="Apply filters").click()
+        page.wait_for_load_state("networkidle")
+
+        expect(page.get_by_role("heading", name="Grill", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Black bean burger")).to_be_visible()
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_have_count(0)
+        expect(page.get_by_role("heading", name="Other", exact=True)).to_have_count(0)
+
+        page.set_viewport_size({"width": 320, "height": 720})
+        assert page.locator(".review-filter__select").evaluate(
+            "el => el.getBoundingClientRect().right <= window.innerWidth"
+        )
+
+        page.get_by_role("link", name="Clear filters").click()
+        page.wait_for_load_state("networkidle")
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_be_visible()
+        assert not console_errors
+        browser.close()

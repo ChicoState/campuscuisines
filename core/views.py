@@ -12,12 +12,17 @@ from accounts.access import (
 )
 from catalog.filters import get_selected_tag_ids, get_tag_groups
 from catalog.forms import MEAL_PERIOD_SCHEDULES, FoodItemForm
-from catalog.models import MenuItem
+from catalog.models import MenuItem, Station
 from core.forms import ImageAssetUploadForm
 from core.models import ImageAsset
 from core.services.images import signed_image_url
 from core.services.menu import CAMPUS_TIMEZONE, todays_menu
-from reviews.filters import filter_reviews_by_selected_tag_ids
+from reviews.filters import (
+    filter_reviews_by_selected_station_ids,
+    filter_reviews_by_selected_tag_ids,
+    get_selected_station_ids,
+    group_reviews_by_station,
+)
 from reviews.forms import ReportForm, ReviewForm
 from reviews.models import Report, Review, ReviewImage
 
@@ -54,16 +59,17 @@ def reviews(request):
         return _handle_review_submission(request)
 
     selected_review_tag_ids = get_selected_tag_ids(request.GET.getlist("review_tag"))
+    selected_station_ids = get_selected_station_ids(
+        request.GET.getlist("review_station")
+    )
     return render(
         request,
         "core/reviews.html",
-        {
-            "form": ReviewForm(allow_image_upload=settings.DEBUG),
-            "allow_image_upload": settings.DEBUG,
-            "reviews": _reviews_with_images(selected_review_tag_ids),
-            "selected_review_tag_ids": selected_review_tag_ids,
-            "review_filter_tag_groups": get_tag_groups(),
-        },
+        _reviews_page_context(
+            ReviewForm(allow_image_upload=settings.DEBUG),
+            selected_review_tag_ids=selected_review_tag_ids,
+            selected_station_ids=selected_station_ids,
+        ),
     )
 
 
@@ -196,17 +202,39 @@ def _handle_review_submission(request, template_name="core/reviews.html"):
     return render(
         request,
         template_name,
-        {
-            "form": form,
-            "allow_image_upload": settings.DEBUG,
-            "reviews": _reviews_with_images(),
-            "review_filter_tag_groups": get_tag_groups(),
-        },
+        _reviews_page_context(form),
     )
 
 
+def _reviews_page_context(
+    form: ReviewForm,
+    selected_review_tag_ids: set[int] | None = None,
+    selected_station_ids: set[int] | None = None,
+):
+    selected_review_tag_ids = selected_review_tag_ids or set()
+    selected_station_ids = selected_station_ids or set()
+    filtered_reviews = _reviews_with_images(
+        selected_review_tag_ids=selected_review_tag_ids,
+        selected_station_ids=selected_station_ids,
+    )
+    return {
+        "form": form,
+        "allow_image_upload": settings.DEBUG,
+        "reviews": filtered_reviews,
+        "review_filter_tag_groups": get_tag_groups(),
+        "station_review_groups": group_reviews_by_station(filtered_reviews),
+        "stations": list(Station.objects.order_by("name")),
+        "selected_review_tag_ids": selected_review_tag_ids,
+        "selected_station_ids": selected_station_ids,
+        "has_active_filters": bool(selected_review_tag_ids or selected_station_ids),
+    }
+
+
 def _reviews_with_images(
-    selected_review_tag_ids: set[int] | None = None, *, limit: int | None = None
+    selected_review_tag_ids: set[int] | None = None,
+    selected_station_ids: set[int] | None = None,
+    *,
+    limit: int | None = None,
 ):
     review_images = Prefetch(
         "image_links",
@@ -217,11 +245,19 @@ def _reviews_with_images(
         to_attr="published_images",
     )
     selected_review_tag_ids = selected_review_tag_ids or set()
-    queryset = filter_reviews_by_selected_tag_ids(
-        Review.objects.select_related("reviewer").prefetch_related(review_images),
+    selected_station_ids = selected_station_ids or set()
+
+    filtered_queryset = filter_reviews_by_selected_tag_ids(
+        Review.objects.select_related(
+            "reviewer", "menu_item__station"
+        ).prefetch_related(review_images),
         selected_review_tag_ids,
     )  # type: ignore[reportAttributeAccessIssue]
-    reviews = list(queryset[:limit])
+    filtered_queryset = filter_reviews_by_selected_station_ids(
+        filtered_queryset, selected_station_ids
+    )
+    
+    reviews = list(filtered_queryset[:limit])
     for review in reviews:
         for review_image in review.published_images:  # type: ignore[reportAttributeAccessIssue]
             review_image.url = signed_image_url(review_image.image, None)
