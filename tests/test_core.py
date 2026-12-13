@@ -4,12 +4,12 @@ from typing import cast
 
 import pytest
 from django.contrib.staticfiles import finders
-from django.test import Client, SimpleTestCase
+from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
-from reviews.models import Review, Tag, TagCategory
+from reviews.models import Review
 
 
 def eligible_user() -> User:
@@ -45,95 +45,67 @@ def test_signed_in_homepage_does_not_render_review_tools(client) -> None:
 
 
 @pytest.mark.django_db
-def test_invalid_tag_submission_preserves_selected_tags_and_opens_dropdown(
-    client,
+@pytest.mark.parametrize("route", ["home", "reviews"])
+def test_valid_review_submission_creates_a_review_and_redirects(
+    client, todays_menu_item, route: str
+) -> None:
+    reviewer = eligible_user()
+    other_user = User.objects.create_user(
+        username="another-student", email="another-student@csuchico.edu"
+    )
+    client.force_login(reviewer)
+    response = client.post(
+        reverse(route),
+        {
+            "menu_item": todays_menu_item.pk,
+            "dish_name": "Tampered name",
+            "reviewer": other_user.pk,
+            "rating": 4,
+            "text": "Warm, savory, and excellent.",
+        },
+    )
+
+    assert response.status_code == 302
+    review = Review.objects.get()
+    assert review.menu_item == todays_menu_item
+    assert review.dish_name == "Mushroom ramen"
+    assert review.reviewer == reviewer
+    review.full_clean()
+
+
+@pytest.mark.django_db
+def test_reviews_show_the_current_username_and_survive_account_deletion(client) -> None:
+    reviewer = eligible_user()
+    review = Review.objects.create(
+        dish_name="Mushroom ramen",
+        reviewer=reviewer,
+        rating=4,
+        text="Warm, savory, and excellent.",
+    )
+    User.objects.filter(pk=reviewer.pk).update(username="renamed-student")
+
+    for route in ("home", "reviews"):
+        assert (
+            "Reviewed by renamed-student" in client.get(reverse(route)).content.decode()
+        )
+
+    reviewer.delete()
+    review.refresh_from_db()
+    assert review.reviewer is None
+    content = client.get(reverse("reviews")).content.decode()
+    assert "Mushroom ramen" in content
+    assert "Reviewed by" not in content
+
+
+@pytest.mark.django_db
+def test_review_submission_renders_only_the_selected_star_count(
+    client, todays_menu_item
 ) -> None:
     client.force_login(eligible_user())
-    category = TagCategory.objects.create(  # type: ignore[reportAttributeAccessIssue]
-        name="Dietary"
-    )
-    vegetarian = Tag.objects.create(  # type: ignore[reportAttributeAccessIssue]
-        category=category, name="Vegetarian"
-    )
-
     response = client.post(
         reverse("home"),
         {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
-            "rating": 0,
-            "text": "Warm, savory, and excellent.",
-            "tags": [str(vegetarian.pk)],
-        },
-    )
-
-    content = response.content.decode()
-    assert response.status_code == 200
-    assert '<details class="tag-dropdown" open>' in content
-    assert f'id="id_tags_{vegetarian.pk}"' in content
-    SimpleTestCase().assertContains(
-        response,
-        f'<input id="id_tags_{vegetarian.pk}" name="tags" type="checkbox" '
-        f'value="{vegetarian.pk}" checked>',
-        html=True,
-    )
-    assert 'data-tags-summary="1 tag selected"' in content
-
-
-@pytest.mark.django_db
-def test_valid_review_submission_creates_a_review_and_redirects(client) -> None:
-    client.force_login(eligible_user())
-    response = client.post(
-        reverse("home"),
-        {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
-            "rating": 4,
-            "text": "Warm, savory, and excellent.",
-        },
-    )
-
-    assert response.status_code == 302
-    assert (
-        Review.objects.filter(dish_name="Mushroom ramen").count()  # type: ignore[reportAttributeAccessIssue]
-        == 1
-    )
-
-
-@pytest.mark.django_db
-def test_review_submission_saves_selected_tags(client) -> None:
-    client.force_login(eligible_user())
-    category = TagCategory.objects.create(  # type: ignore[reportAttributeAccessIssue]
-        name="Meat type"
-    )
-    vegetarian = Tag.objects.create(  # type: ignore[reportAttributeAccessIssue]
-        category=category, name="Vegetarian"
-    )
-
-    response = client.post(
-        reverse("home"),
-        {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
-            "rating": 4,
-            "text": "Warm, savory, and excellent.",
-            "tags": [str(vegetarian.pk)],
-        },
-    )
-
-    review = Review.objects.get()  # type: ignore[reportAttributeAccessIssue]
-    assert response.status_code == 302
-    assert list(review.tags.all()) == [vegetarian]
-
-
-@pytest.mark.django_db
-def test_review_submission_renders_only_the_selected_star_count(client) -> None:
-    client.force_login(eligible_user())
-    response = client.post(
-        reverse("home"),
-        {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
+            "menu_item": todays_menu_item.pk,
             "rating": 4,
             "text": "Warm, savory, and excellent.",
         },
@@ -151,14 +123,13 @@ def test_review_submission_renders_only_the_selected_star_count(client) -> None:
 
 
 @pytest.mark.django_db
-def test_review_submission_requires_a_csrf_token() -> None:
+def test_review_submission_requires_a_csrf_token(todays_menu_item) -> None:
     csrf_client = Client(enforce_csrf_checks=True)
 
     response = csrf_client.post(
         reverse("home"),
         {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
+            "menu_item": todays_menu_item.pk,
             "rating": 3,
             "text": "Warm, savory, and excellent.",
         },
@@ -169,16 +140,18 @@ def test_review_submission_requires_a_csrf_token() -> None:
 
 
 @pytest.mark.django_db
-def test_invalid_review_submission_keeps_values_and_shows_errors(client) -> None:
+def test_invalid_review_submission_keeps_values_and_shows_errors(
+    client, todays_menu_item
+) -> None:
     client.force_login(eligible_user())
     response = client.post(
         reverse("home"),
-        {"dish_name": "Mushroom ramen", "reviewer_name": "Avery", "rating": 0},
+        {"menu_item": todays_menu_item.pk, "rating": 0},
     )
 
     content = response.content.decode()
     assert response.status_code == 200
-    assert "Mushroom ramen" in content
+    assert f'<option value="{todays_menu_item.pk}" selected>' in content
     assert "Ensure this value is greater than or equal to 1" in content
     assert "This field is required" in content
     assert Review.objects.count() == 0  # type: ignore[reportAttributeAccessIssue]
@@ -186,14 +159,13 @@ def test_invalid_review_submission_keeps_values_and_shows_errors(client) -> None
 
 @pytest.mark.django_db
 def test_anonymous_homepage_is_public_but_review_submission_is_authenticated(
-    client,
+    client, todays_menu_item
 ) -> None:
     get_response = client.get(reverse("home"))
     post_response = client.post(
         reverse("home"),
         {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
+            "menu_item": todays_menu_item.pk,
             "rating": 4,
             "text": "Warm, savory, and excellent.",
         },
@@ -207,7 +179,9 @@ def test_anonymous_homepage_is_public_but_review_submission_is_authenticated(
 
 
 @pytest.mark.django_db
-def test_ineligible_signed_in_user_cannot_submit_a_review(client) -> None:
+def test_ineligible_signed_in_user_cannot_submit_a_review(
+    client, todays_menu_item
+) -> None:
     outsider = User.objects.create_user(
         username="outsider", email="outsider@gmail.com", password="unused"
     )
@@ -216,8 +190,7 @@ def test_ineligible_signed_in_user_cannot_submit_a_review(client) -> None:
     response = client.post(
         reverse("home"),
         {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
+            "menu_item": todays_menu_item.pk,
             "rating": 4,
             "text": "Warm, savory, and excellent.",
         },
@@ -232,13 +205,11 @@ def test_ineligible_signed_in_user_cannot_submit_a_review(client) -> None:
 def test_homepage_lists_newest_review_first_and_escapes_review_text(client) -> None:
     older = Review.objects.create(  # type: ignore[reportAttributeAccessIssue]
         dish_name="Older dish",
-        reviewer_name="Avery",
         rating=3,
         text="Perfectly fine.",
     )
     newer = Review.objects.create(  # type: ignore[reportAttributeAccessIssue]
         dish_name="Newer dish",
-        reviewer_name="Jordan",
         rating=5,
         text="<script>alert('not executable')</script>",
     )

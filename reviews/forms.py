@@ -1,9 +1,9 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.formats import date_format, time_format
 
-from catalog.filters import get_tag_groups
-from catalog.models import MenuItem, Tag
+from catalog.models import MenuItem
 from core.validators import validate_raster_image
 
 from .models import Report, Review
@@ -15,6 +15,7 @@ RATING_CHOICES = [
     (4, "4 out of 5 stars — Good"),
     (5, "5 out of 5 stars — Amazing"),
 ]
+REVIEW_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp"
 
 
 class ReviewMenuItemChoiceField(forms.ModelChoiceField):
@@ -33,81 +34,76 @@ class ReviewMenuItemChoiceField(forms.ModelChoiceField):
 
 class ReviewForm(forms.ModelForm):
     menu_item = ReviewMenuItemChoiceField(
-        queryset=MenuItem.objects.filter(is_active=True)
-        .select_related("food_item", "station")
-        .order_by("food_item__name", "-available_on", "available_from", "id"),
-        required=False,
-        label="Menu dish",
-        empty_label="Select a menu dish",
-    )
-    tags = forms.ModelMultipleChoiceField(
-        queryset=Tag.objects.none(),
-        required=False,
-        widget=forms.CheckboxSelectMultiple,
+        queryset=MenuItem.objects.none(),
+        label="Dish",
+        empty_label="Choose a dish",
+        error_messages={"invalid_choice": "Choose a dish from today's active menu."},
     )
     image = forms.ImageField(
+        label="Browse",
+        required=False,
+        widget=forms.ClearableFileInput(attrs={"accept": REVIEW_IMAGE_ACCEPT}),
+    )
+    camera_image = forms.ImageField(
+        label="Camera",
         required=False,
         widget=forms.ClearableFileInput(
-            attrs={"accept": ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"}
+            attrs={"accept": REVIEW_IMAGE_ACCEPT, "capture": "environment"}
         ),
     )
 
     def __init__(self, *args, allow_image_upload: bool = False, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.allow_image_upload = allow_image_upload
-        self.fields["dish_name"].required = False
-        tags = Tag.objects.select_related("category")
-        self.fields["tags"].queryset = tags
-        self.tag_groups = get_tag_groups()
-        selected_tags = self["tags"].value() or []
-        selected_tag_ids = {str(tag_id) for tag_id in selected_tags}
-        self.selected_tag_ids = {
-            str(tag.pk)
-            for group in self.tag_groups
-            for tag in group["tags"]
-            if str(tag.pk) in selected_tag_ids
-        }
+        self.fields["menu_item"].queryset = (
+            MenuItem.objects.filter(available_on=timezone.localdate(), is_active=True)
+            .select_related("food_item", "station")
+            .order_by("food_item__name", "available_from", "station__name", "id")
+        )
+
+    def save(self, commit: bool = True):
+        review = super().save(commit=False)
+        review.dish_name = self.cleaned_data["menu_item"].food_item.name
+        if commit:
+            review.save()
+        return review
 
     def clean(self):
         cleaned_data = super().clean()
-        if "dish_name" in cleaned_data and "menu_item" in cleaned_data:
-            if serving := cleaned_data["menu_item"]:
-                cleaned_data["dish_name"] = serving.food_item.name
-            elif not cleaned_data["dish_name"]:
-                self.add_error("dish_name", "Select a menu dish or enter a dish name.")
-        return cleaned_data
+        image = cleaned_data.get("image")
+        camera_image = cleaned_data.get("camera_image")
+        if image is not None and camera_image is not None:
+            raise ValidationError("Attach only one photo.")
 
-    def clean_image(self):
-        image = self.cleaned_data.get("image")
-        if image is None:
-            return None
+        photo = image or camera_image
+        if photo is None:
+            return cleaned_data
+
+        field_name = "image" if image is not None else "camera_image"
         if not self.allow_image_upload:
-            raise ValidationError(
-                "Image uploads are only available in local debug mode."
+            self.add_error(
+                field_name, "Image uploads are only available in local debug mode."
             )
-        validate_raster_image(image)
-        return image
+            return cleaned_data
+
+        try:
+            validate_raster_image(photo)
+        except ValidationError as error:
+            self.add_error(field_name, error)
+        else:
+            cleaned_data["image"] = photo
+        return cleaned_data
 
     class Meta:
         model = Review
-        fields = ["menu_item", "dish_name", "reviewer_name", "rating", "text", "tags"]
+        fields = ["menu_item", "rating", "text"]
         widgets = {
-            "dish_name": forms.TextInput(
-                attrs={
-                    "autocomplete": "off",
-                    "aria-describedby": "dish-name-help",
-                }
-            ),
-            "reviewer_name": forms.TextInput(attrs={"autocomplete": "name"}),
             "rating": forms.RadioSelect(choices=RATING_CHOICES),
             "text": forms.Textarea(attrs={"rows": 5}),
         }
         labels = {
-            "dish_name": "Dish name",
-            "reviewer_name": "Your name",
             "rating": "Your rating",
             "text": "Your review",
-            "tags": "Applicable tags",
         }
 
 

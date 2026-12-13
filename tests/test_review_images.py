@@ -32,7 +32,6 @@ def valid_image() -> SimpleUploadedFile:
 def review() -> Review:
     return Review.objects.create(  # type: ignore[reportAttributeAccessIssue]
         dish_name="Mushroom ramen",
-        reviewer_name="Avery",
         rating=4,
         text="Warm, savory, and excellent.",
     )
@@ -55,9 +54,10 @@ def test_review_image_allows_only_one_image_per_review() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("upload_field", ["image", "camera_image"])
 @override_settings(DEBUG=True, STORAGES=TEST_STORAGES)
 def test_debug_review_submission_attaches_and_publishes_an_uploaded_image(
-    client,
+    client, todays_menu_item, upload_field
 ) -> None:
     client.force_login(
         User.objects.create_user(
@@ -67,11 +67,10 @@ def test_debug_review_submission_attaches_and_publishes_an_uploaded_image(
     response = client.post(
         reverse("home"),
         {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
+            "menu_item": todays_menu_item.pk,
             "rating": 4,
             "text": "Warm, savory, and excellent.",
-            "image": valid_image(),
+            upload_field: valid_image(),
         },
     )
 
@@ -87,9 +86,10 @@ def test_debug_review_submission_attaches_and_publishes_an_uploaded_image(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("upload_field", ["image", "camera_image"])
 @override_settings(DEBUG=False, STORAGES=TEST_STORAGES)
 def test_non_debug_review_submission_rejects_an_image_without_persisting_data(
-    client,
+    client, todays_menu_item, upload_field
 ) -> None:
     client.force_login(
         User.objects.create_user(
@@ -99,11 +99,10 @@ def test_non_debug_review_submission_rejects_an_image_without_persisting_data(
     response = client.post(
         reverse("home"),
         {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
+            "menu_item": todays_menu_item.pk,
             "rating": 4,
             "text": "Warm, savory, and excellent.",
-            "image": valid_image(),
+            upload_field: valid_image(),
         },
     )
 
@@ -115,6 +114,29 @@ def test_non_debug_review_submission_rejects_an_image_without_persisting_data(
     assert not Review.objects.exists()  # type: ignore[reportAttributeAccessIssue]
     assert not ImageAsset.objects.exists()
     assert not ReviewImage.objects.exists()
+
+
+@pytest.mark.django_db
+@override_settings(DEBUG=True, STORAGES=TEST_STORAGES)
+def test_review_submission_rejects_two_photos(client, todays_menu_item) -> None:
+    client.force_login(
+        User.objects.create_user(username="reviewer", email="reviewer@csuchico.edu")
+    )
+    response = client.post(
+        reverse("reviews"),
+        {
+            "menu_item": todays_menu_item.pk,
+            "rating": 4,
+            "text": "Warm, savory, and excellent.",
+            "image": valid_image(),
+            "camera_image": valid_image(),
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Attach only one photo." in response.content.decode()
+    assert not Review.objects.exists()
+    assert not ImageAsset.objects.exists()
 
 
 @pytest.mark.django_db

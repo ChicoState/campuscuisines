@@ -7,7 +7,8 @@ filtering remains a future slice; the current catalog and Menu page are document
 in `menu-food-items-plan.md`.
 
 Review filters use repeated `review_tag` query parameters containing tag IDs,
-for example `/?review_tag=3&review_tag=7`. The existing tag IDs are used for
+for example `/reviews/?review_tag=3&review_tag=7`. The filter reads tags from
+the food item behind each review's menu entry. The existing tag IDs are used for
 this initial slice because tags do not yet have stable slugs.
 
 Filtering semantics are faceted:

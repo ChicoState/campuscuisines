@@ -219,7 +219,6 @@ def test_ratings_follow_food_item_links_across_dates_and_stations(client, monkey
     ):
         Review.objects.create(
             dish_name="Tomato soup",
-            reviewer_name="Student",
             text="Review",
             menu_item=serving,
             rating=rating,
@@ -228,12 +227,13 @@ def test_ratings_follow_food_item_links_across_dates_and_stations(client, monkey
     client.force_login(
         User.objects.create_user(username="student", email="student@csuchico.edu")
     )
+    monkeypatch.setattr(
+        timezone, "now", lambda: datetime.combine(FRIDAY, time(12), tzinfo=CAMPUS)
+    )
     response = client.post(
         reverse("reviews"),
         {
             "menu_item": different_dish.pk,
-            "dish_name": "Tomato soup",
-            "reviewer_name": "Student",
             "text": "Review for the breakfast soup",
             "rating": 1,
         },
