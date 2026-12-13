@@ -10,7 +10,7 @@ from core.models import ImageAsset
 
 @pytest.mark.django_db
 def test_primary_navigation_has_four_tabs_and_no_images_or_account_tab(client) -> None:
-    response = client.get(reverse("home"))
+    response = client.get(reverse("reviews"))
 
     assert response.status_code == 200
     navigation = response.content.decode().split(
@@ -59,7 +59,6 @@ def test_navigation_pages_render(client, url_name: str) -> None:
 @pytest.mark.parametrize(
     ("url_name", "active_label"),
     [
-        ("home", "Home"),
         ("reviews", "Reviews"),
         ("map", "Menu"),
         ("about", "About Us"),

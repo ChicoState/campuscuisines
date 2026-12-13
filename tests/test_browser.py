@@ -200,7 +200,7 @@ def test_sign_in_opens_a_dialog_and_preserves_the_page(live_server) -> None:
         expect(dialog).not_to_be_visible()
         expect(sign_in).to_be_focused()
 
-        page.get_by_role("link", name="Continue to sign in").click()
+        sign_in.click()
         expect(dialog).to_be_visible()
         page.set_viewport_size({"width": 320, "height": 720})
         assert dialog.evaluate(
@@ -267,9 +267,32 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         )
 
         page.goto(live_server.url, wait_until="networkidle")
-        expect(
-            page.get_by_role("heading", name="Welcome to Campus Cuisines")
-        ).to_be_visible()
+        hours = page.get_by_role("region", name="Hours", exact=True)
+        expect(hours).to_be_visible()
+        expect(page.get_by_role("heading", name="Recent Reviews")).to_be_visible()
+        primary = page.get_by_role("navigation", name="Primary navigation")
+        expect(primary.get_by_role("link", name="Home", exact=True)).to_have_attribute(
+            "aria-current", "page"
+        )
+        shortcuts = page.get_by_role("navigation", name="Campus dining")
+        menu_shortcut = shortcuts.get_by_role("link", name="View menu", exact=True)
+        title = page.get_by_role("heading", level=1)
+        for width in (320, 768, 1024, 1440):
+            page.set_viewport_size({"width": width, "height": 800})
+            expect(menu_shortcut).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth") == width
+            if width == 320:
+                assert hours.evaluate("el => el.getBoundingClientRect().top") > (
+                    shortcuts.evaluate("el => el.getBoundingClientRect().bottom")
+                )
+            elif width == 1440:
+                assert hours.evaluate("el => el.getBoundingClientRect().left") > (
+                    title.evaluate("el => el.getBoundingClientRect().right")
+                )
+        menu_shortcut.press("Enter")
+        expect(page).to_have_url(live_server.url + reverse("menu"))
+        page.get_by_role("link", name="Campus Cuisines", exact=True).click()
+        expect(page).to_have_url(live_server.url + "/")
         page.close()
 
         context = browser.new_context()
@@ -290,7 +313,12 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         expect(page.get_by_role("heading", name="Review tools")).to_have_count(0)
         expect(page.locator(".rating-picker__star")).to_have_count(0)
         expect(page.locator(".tag-dropdown")).to_have_count(0)
-        page.get_by_role("link", name="Reviews", exact=True).click()
+        expect(page.get_by_role("link", name="Account", exact=True)).to_have_attribute(
+            "href", reverse("account")
+        )
+        page.get_by_role("navigation", name="Campus dining").get_by_role(
+            "link", name="Read reviews", exact=True
+        ).click()
         page.wait_for_load_state("networkidle")
         page.get_by_role("button", name="Make a review").click()
         dish = page.get_by_role("combobox", name="Dish")

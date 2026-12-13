@@ -10,6 +10,9 @@ navigation:
 3. Menu
 4. About Us
 
+The four-tab bar appears on Home and interior pages. Home also places shortcuts
+to the full Menu and Reviews pages beside the dining overview.
+
 The Menu tab will include campus dining menus, schedules, and pricing.
 
 Each tab should be independently extendable. Adding a new tab or adding
@@ -53,8 +56,11 @@ features to one tab should require minimal changes to unrelated tabs.
 - Add the public Menu page with current scheduled entries and an authenticated
   FoodItem/MenuItem submission popup.
 - Add static About Us and Account pages.
-- Keep Home as a landing page with welcome content and a concise Reviews
-  preview.
+- Use the public landing page to present the dining date, meal hours, menu
+  preview, and recent reviews. The overview and hours sit side by side on wider
+  screens, with the menu and review previews below. At narrow widths, the content
+  stacks in reading order. The shared header provides announcements and a sign-in
+  or account link.
 - Preserve the existing skip-to-content link, visible keyboard focus states,
   and responsive behavior.
 - Ensure navigation remains usable at narrow widths through wrapping or
@@ -92,10 +98,12 @@ features to one tab should require minimal changes to unrelated tabs.
     screen-reader semantics.
 
 - [x] Convert Home into the landing page.
-  - Preserve welcome content.
-  - Keep the homepage focused on welcome content and the Reviews preview.
-  - Add a concise Reviews preview.
-  - Remove the full review form/feed from Home.
+  - Display the campus date, meal hours, and up to two dishes from the current
+    meal. Preview the next meal before opening and the final meal after closing.
+  - Show the three newest reviews and the first published photo for each review
+    when available.
+  - Keep announcements available in the shared dialog with persistent and
+    undismissed notices. Keep About Us accessible from the shared navigation.
 
 - [x] Update README documentation and run:
   `git diff --check`, `python manage.py check`, `pytest`,
@@ -116,18 +124,20 @@ features to one tab should require minimal changes to unrelated tabs.
 
 ## Test scenarios
 
-- Navigation renders all four tabs in the required order and omits Images and Account.
+- Home and interior navigation render all four tabs in order. Home also provides
+  shortcuts to the full Menu and Reviews pages.
 - Current pages and nested routes receive the correct active state.
 - `aria-current="page"` appears only on the active tab.
 - Keyboard users can reach and activate every tab.
 - The skip link continues to move focus to the main content.
-- Navigation remains usable at 320px and desktop widths.
+- Navigation remains usable at 320px and desktop widths. Home stacks its overview
+  and hours at narrow widths and displays them side by side on desktop.
 - A new navigation definition can be added without modifying unrelated page
   templates.
 - Menu renders today’s active schedule grouped by meal. Authenticated users can
   submit an inactive FoodItem/MenuItem draft. Account remains a placeholder page.
-- Home renders the welcome content and Reviews preview without a visit-planning
-  section or Recent Images preview.
+- Anonymous visitors can read the Home overview, including campus hours, dishes,
+  and recent reviews. Signed-in visitors get an Account link.
 - Reviews, Images, About Us, image upload, and image detail regression tests
   pass.
 - Legacy review POST behavior still creates a review and redirects to
