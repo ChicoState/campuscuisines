@@ -30,7 +30,9 @@
             <div class="review__heading">
               <div>
                 <h3>{{ review.dish_name }}</h3>
-                <p>Reviewed by {{ review.reviewer_name }}</p>
+                {% if review.reviewer %}
+                  <p>Reviewed by {{ review.reviewer.username }}</p>
+                {% endif %}
               </div>
               <p class="review__rating">{{ review.rating }} out of 5 stars</p>
             </div>

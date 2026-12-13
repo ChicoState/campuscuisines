@@ -4,9 +4,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
-from catalog.models import FoodItem, MenuItem, Station
+from catalog.models import FoodItem, MenuItem, Station, Tag, TagCategory
 from core.models import ImageAsset
-from reviews.models import Review, Tag, TagCategory
 
 
 @pytest.mark.django_db
@@ -97,7 +96,10 @@ def test_reviews_page_owns_review_form_and_home_is_a_landing_page(client) -> Non
     assert 'class="review-form"' not in home_content
     assert 'name="dish_name"' not in home_content
     reviews_content = reviews.content.decode()
-    assert 'name="dish_name"' in reviews_content
+    assert '<select name="menu_item"' in reviews_content
+    assert 'name="dish_name"' not in reviews_content
+    assert "There are no active dishes on today's menu." in reviews_content
+    assert '<button type="submit" disabled>Publish review</button>' in reviews_content
     assert 'src="/static/core/review-dialog.js"' in reviews_content
 
 
@@ -334,12 +336,13 @@ def test_ineligible_user_cannot_submit_a_food_item(client) -> None:
 
 
 @pytest.mark.django_db
-def test_legacy_home_review_submission_redirects_to_reviews(client) -> None:
+def test_legacy_home_review_submission_redirects_to_reviews(
+    client, todays_menu_item
+) -> None:
     response = client.post(
         reverse("home"),
         {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
+            "menu_item": todays_menu_item.pk,
             "rating": 4,
             "text": "Warm, savory, and excellent.",
         },
@@ -347,74 +350,3 @@ def test_legacy_home_review_submission_redirects_to_reviews(client) -> None:
 
     assert response.status_code == 302
     assert response.url.startswith(reverse("account-login"))
-
-
-@pytest.mark.django_db
-def test_reviews_page_offers_grouped_tags_and_saves_selected_tags(client) -> None:
-    client.force_login(
-        User.objects.create_user(
-            username="navigation-student",
-            email="navigation-student@csuchico.edu",
-            password="unused",
-        )
-    )
-    category = TagCategory.objects.create(name="Dietary")
-    vegetarian = Tag.objects.create(category=category, name="Vegetarian")
-
-    response = client.get(reverse("reviews"))
-
-    content = response.content.decode()
-    assert '<details class="tag-dropdown"' in content
-    assert 'data-tags-summary="0 tags selected"' in content
-    assert 'class="tag-dropdown__category" id="tag-category-1">Dietary</h3>' in content
-    assert f'id="id_tags_{vegetarian.pk}"' in content
-
-    response = client.post(
-        reverse("reviews"),
-        {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
-            "rating": 4,
-            "text": "Warm, savory, and excellent.",
-            "tags": [str(vegetarian.pk)],
-        },
-    )
-
-    review = Review.objects.get()
-    assert response.status_code == 302
-    assert list(review.tags.all()) == [vegetarian]
-
-
-@pytest.mark.django_db
-def test_invalid_review_preserves_selected_tags_and_opens_dropdown(client) -> None:
-    client.force_login(
-        User.objects.create_user(
-            username="navigation-invalid-student",
-            email="navigation-invalid-student@csuchico.edu",
-            password="unused",
-        )
-    )
-    category = TagCategory.objects.create(name="Dietary")
-    vegetarian = Tag.objects.create(category=category, name="Vegetarian")
-
-    response = client.post(
-        reverse("reviews"),
-        {
-            "dish_name": "Mushroom ramen",
-            "reviewer_name": "Avery",
-            "rating": 0,
-            "text": "Warm, savory, and excellent.",
-            "tags": [str(vegetarian.pk)],
-        },
-    )
-
-    content = response.content.decode()
-    assert response.status_code == 200
-    assert '<details class="tag-dropdown" open>' in content
-    SimpleTestCase().assertContains(
-        response,
-        f'<input id="id_tags_{vegetarian.pk}" name="tags" type="checkbox" '
-        f'value="{vegetarian.pk}" checked>',
-        html=True,
-    )
-    assert 'data-tags-summary="1 tag selected"' in content

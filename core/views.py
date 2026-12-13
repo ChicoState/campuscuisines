@@ -10,15 +10,13 @@ from accounts.access import (
     is_eligible_user,
     redirect_to_eligible_login,
 )
+from catalog.filters import get_selected_tag_ids, get_tag_groups
 from catalog.forms import MEAL_PERIOD_SCHEDULES, FoodItemForm
 from catalog.models import MenuItem
 from core.forms import ImageAssetUploadForm
 from core.models import ImageAsset
 from core.services.images import signed_image_url
-from reviews.filters import (
-    filter_reviews_by_selected_tag_ids,
-    get_selected_tag_ids,
-)
+from reviews.filters import filter_reviews_by_selected_tag_ids
 from reviews.forms import ReportForm, ReviewForm
 from reviews.models import Report, Review, ReviewImage
 
@@ -53,11 +51,9 @@ def reviews(request):
         {
             "form": ReviewForm(allow_image_upload=settings.DEBUG),
             "allow_image_upload": settings.DEBUG,
-            "menu_items": MenuItem.objects.select_related("food_item").order_by(
-                "food_item__name", "id"
-            ),
             "reviews": _reviews_with_images(selected_review_tag_ids),
             "selected_review_tag_ids": selected_review_tag_ids,
+            "review_filter_tag_groups": get_tag_groups(),
         },
     )
 
@@ -165,7 +161,12 @@ def report_review(request, pk: int):
 
 
 def _handle_review_submission(request, template_name="core/reviews.html"):
-    form = ReviewForm(request.POST, request.FILES, allow_image_upload=settings.DEBUG)
+    form = ReviewForm(
+        request.POST,
+        request.FILES,
+        instance=Review(reviewer=request.user),
+        allow_image_upload=settings.DEBUG,
+    )
     if form.is_valid():
         with transaction.atomic():  # type: ignore[reportGeneralTypeIssues]
             review = form.save()
@@ -189,10 +190,8 @@ def _handle_review_submission(request, template_name="core/reviews.html"):
         {
             "form": form,
             "allow_image_upload": settings.DEBUG,
-            "menu_items": MenuItem.objects.select_related("food_item").order_by(
-                "food_item__name", "id"
-            ),
             "reviews": _reviews_with_images(),
+            "review_filter_tag_groups": get_tag_groups(),
         },
     )
 
@@ -209,7 +208,8 @@ def _reviews_with_images(selected_review_tag_ids: set[int] | None = None):
     selected_review_tag_ids = selected_review_tag_ids or set()
     reviews = list(
         filter_reviews_by_selected_tag_ids(
-            Review.objects.prefetch_related(review_images), selected_review_tag_ids
+            Review.objects.select_related("reviewer").prefetch_related(review_images),
+            selected_review_tag_ids,
         )  # type: ignore[reportAttributeAccessIssue]
     )
     for review in reviews:

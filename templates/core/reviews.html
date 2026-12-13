@@ -15,24 +15,17 @@
         <h2 id="review-form-heading">Review a dish</h2>
         <button type="button" class="dialog-close" data-review-dialog-close aria-label="Close review form">×</button>
       </div>
+      {% with has_menu_items=form.fields.menu_item.queryset.exists %}
       <form method="post" enctype="multipart/form-data" class="review-form">
         {% csrf_token %}
         {{ form.non_field_errors }}
         <div class="form-field">
-          <label for="{{ form.dish_name.id_for_label }}">{{ form.dish_name.label }}</label>
-          {{ form.dish_name }}
-          <datalist id="menu-item-suggestions">
-            {% for menu_item in menu_items %}
-              <option value="{{ menu_item.food_item.name }}"></option>
-            {% endfor %}
-          </datalist>
-          <p id="dish-name-help" class="form-help">Start typing to see menu items, or enter a new dish name.</p>
-          {{ form.dish_name.errors }}
-        </div>
-        <div class="form-field">
-          <label for="{{ form.reviewer_name.id_for_label }}">{{ form.reviewer_name.label }}</label>
-          {{ form.reviewer_name }}
-          {{ form.reviewer_name.errors }}
+          <label for="{{ form.menu_item.id_for_label }}">{{ form.menu_item.label }}</label>
+          {{ form.menu_item }}
+          {% if not has_menu_items %}
+            <p class="form-help">There are no active dishes on today's menu.</p>
+          {% endif %}
+          {{ form.menu_item.errors }}
         </div>
         <fieldset class="form-field rating-picker">
           <legend>{{ form.rating.label }}</legend>
@@ -55,50 +48,31 @@
           {{ form.text }}
           {{ form.text.errors }}
         </div>
-        <fieldset class="form-field tag-field">
-          <legend>{{ form.tags.label }}</legend>
-          <details class="tag-dropdown"{% if form.is_bound and form.errors %} open{% endif %}>
-            <summary class="tag-dropdown__summary">
-              <span data-tags-summary="{{ form.selected_tag_ids|length }} tag{{ form.selected_tag_ids|length|pluralize }} selected">
-                {{ form.selected_tag_ids|length }} tag{{ form.selected_tag_ids|length|pluralize }} selected
-              </span>
-            </summary>
-            <div class="tag-dropdown__options">
-              {% for group in form.tag_groups %}
-                <section class="tag-dropdown__group" aria-labelledby="tag-category-{{ forloop.counter }}">
-                  <h3 class="tag-dropdown__category" id="tag-category-{{ forloop.counter }}">{{ group.name }}</h3>
-                  {% for tag in group.tags %}
-                    <label class="tag-dropdown__option" for="id_tags_{{ tag.pk }}">
-                      <input
-                        id="id_tags_{{ tag.pk }}"
-                        name="tags"
-                        type="checkbox"
-                        value="{{ tag.pk }}"
-                        {% if tag.pk|stringformat:"s" in form.selected_tag_ids %}checked{% endif %}
-                      >
-                      <span>{{ tag.name }}</span>
-                    </label>
-                  {% endfor %}
-                </section>
-              {% empty %}
-                <p class="form-help">No tags are available yet.</p>
-              {% endfor %}
-            </div>
-          </details>
-          {{ form.tags.errors }}
-        </fieldset>
         {% if allow_image_upload %}
-          <div class="form-field review-image-upload">
-            <label for="{{ form.image.id_for_label }}">Add an image (optional)</label>
-            {{ form.image }}
-            <p class="form-help">JPEG, PNG, or WebP. The image will appear with your review.</p>
+          <fieldset class="form-field review-image-upload" aria-describedby="review-photo-help">
+            <legend>Add a photo (optional)</legend>
+            <div class="review-image-upload__box">
+              <label class="review-image-upload__button" for="{{ form.image.id_for_label }}">
+                {{ form.image.label }}
+                {{ form.image }}
+              </label>
+              <label class="review-image-upload__button" for="{{ form.camera_image.id_for_label }}">
+                {{ form.camera_image.label }}
+                {{ form.camera_image }}
+              </label>
+              <span class="review-image-upload__filename" role="status" data-review-photo-name>No photo selected</span>
+            </div>
             {{ form.image.errors }}
-          </div>
+            {{ form.camera_image.errors }}
+            <p id="review-photo-help" class="form-help">JPEG, PNG, or WebP. The image will appear with your review.</p>
+          </fieldset>
         {% else %}
           {{ form.image.errors }}
+          {{ form.camera_image.errors }}
         {% endif %}
-        <button type="submit">Publish review</button>
+        <button type="submit"{% if not has_menu_items %} disabled{% endif %}>Publish review</button>
       </form>
+      {% endwith %}
     </dialog>
   </section>
 
@@ -114,7 +88,7 @@
           <span data-tags-summary>{{ selected_review_tag_ids|length }} tag{{ selected_review_tag_ids|length|pluralize }} selected</span>
         </summary>
         <div class="tag-dropdown__options">
-          {% for group in form.tag_groups %}
+          {% for group in review_filter_tag_groups %}
             <section class="tag-dropdown__group" aria-labelledby="review-tag-category-{{ forloop.counter }}">
               <h3 class="tag-dropdown__category" id="review-tag-category-{{ forloop.counter }}">{{ group.name }}</h3>
               {% for tag in group.tags %}
@@ -143,7 +117,9 @@
             <div class="review__heading">
               <div>
                 <h3>{{ review.dish_name }}</h3>
-                <p>Reviewed by {{ review.reviewer_name }}</p>
+                {% if review.reviewer %}
+                  <p>Reviewed by {{ review.reviewer.username }}</p>
+                {% endif %}
               </div>
               <p class="review__rating">
                 <span class="rating-display" aria-hidden="true">

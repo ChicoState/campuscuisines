@@ -1,10 +1,13 @@
+from datetime import time, timedelta
+
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.utils import timezone
 
-from catalog.models import FoodItem, MenuItem
+from catalog.models import MenuItem, Station, Tag, TagCategory
 from reviews.forms import RATING_CHOICES, ReviewForm
-from reviews.models import Review, Tag, TagCategory
+from reviews.models import Review
 
 pytestmark = pytest.mark.django_db
 
@@ -19,85 +22,92 @@ def test_review_form_offers_five_whole_star_choices_with_descriptions() -> None:
     ]
 
 
-def test_review_form_saves_selected_tags() -> None:
-    allergen_category = TagCategory.objects.create(  # type: ignore[reportAttributeAccessIssue]
-        name="Allergens"
-    )
-    contains_peanuts = Tag.objects.create(  # type: ignore[reportAttributeAccessIssue]
-        category=allergen_category, name="Contains peanuts"
-    )
-    meat_type_category = TagCategory.objects.create(  # type: ignore[reportAttributeAccessIssue]
-        name="Meat type"
-    )
-    vegetarian = Tag.objects.create(  # type: ignore[reportAttributeAccessIssue]
-        category=meat_type_category, name="Vegetarian"
-    )
-
-    form = ReviewForm(
-        data={
-            "dish_name": "Vegetarian pad thai",
-            "reviewer_name": "Avery",
-            "rating": 5,
-            "text": "Great texture and flavor.",
-            "tags": [str(contains_peanuts.pk), str(vegetarian.pk)],
-        }
-    )
-
-    assert form.is_valid()
-    review = form.save()
-    assert list(review.tags.all()) == [contains_peanuts, vegetarian]
-
-
-def test_review_form_links_a_matching_menu_item() -> None:
+def test_review_form_links_the_selected_menu_item_for_a_repeated_dish(
+    todays_menu_item,
+) -> None:
     menu_item = MenuItem.objects.create(
-        food_item=FoodItem.objects.create(name="Vegetarian pad thai")
+        food_item=todays_menu_item.food_item,
+        station=Station.objects.create(name="Main Grill"),
+        available_on=todays_menu_item.available_on,
+        available_from=time(16),
+        available_until=time(22),
     )
 
     form = ReviewForm(
         data={
-            "dish_name": "vegetarian pad thai",
-            "reviewer_name": "Avery",
+            "menu_item": menu_item.pk,
             "rating": 5,
             "text": "Great texture and flavor.",
         }
     )
 
     assert form.is_valid()
+    assert [choice for _, choice in form.fields["menu_item"].choices] == [
+        "Choose a dish",
+        "Mushroom ramen (11 a.m.–4 p.m.)",
+        "Mushroom ramen — Main Grill (4 p.m.–10 p.m.)",
+    ]
     review = form.save()
 
     assert review.menu_item == menu_item
 
 
-def test_review_form_allows_a_dish_without_a_matching_menu_item() -> None:
+@pytest.mark.parametrize(
+    ("day_offset", "is_active"), [(-1, True), (1, True), (0, False), (None, True)]
+)
+def test_review_form_excludes_unavailable_menu_items(
+    todays_menu_item, day_offset, is_active
+) -> None:
+    unavailable_item = MenuItem.objects.create(
+        food_item=todays_menu_item.food_item,
+        available_on=(
+            timezone.localdate() + timedelta(days=day_offset)
+            if day_offset is not None
+            else None
+        ),
+        available_from=time(11) if day_offset is not None else None,
+        available_until=time(16) if day_offset is not None else None,
+        is_active=is_active,
+    )
     form = ReviewForm(
         data={
-            "dish_name": "Temporary chef special",
-            "reviewer_name": "Avery",
+            "menu_item": unavailable_item.pk,
             "rating": 5,
             "text": "Great texture and flavor.",
         }
     )
 
-    assert form.is_valid()
-    review = form.save()
+    assert list(form.fields["menu_item"].queryset) == [todays_menu_item]
+    assert not form.is_valid()
+    assert form.has_error("menu_item", "invalid_choice")
 
-    assert review.menu_item is None
 
-
-def test_review_form_rejects_unknown_tags() -> None:
+def test_review_form_requires_a_menu_item_even_if_a_dish_name_is_posted() -> None:
     form = ReviewForm(
         data={
-            "dish_name": "Vegetarian pad thai",
-            "reviewer_name": "Avery",
+            "dish_name": "Temporary chef special",
+            "rating": 5,
+            "text": "Great texture and flavor.",
+        }
+    )
+    assert not form.is_valid()
+    assert form.has_error("menu_item", "required")
+
+
+def test_review_form_ignores_posted_tags(todays_menu_item) -> None:
+    form = ReviewForm(
+        data={
+            "menu_item": todays_menu_item.pk,
             "rating": 5,
             "text": "Great texture and flavor.",
             "tags": ["999"],
         }
     )
 
-    assert not form.is_valid()
-    assert form.errors is not None
-    assert "tags" in form.errors
+    assert form.is_valid()
+    assert "tags" not in form.fields
+    form.save()
+    assert not todays_menu_item.food_item.tags.exists()
 
 
 def test_tag_names_are_unique_within_their_category() -> None:
@@ -115,11 +125,12 @@ def test_tag_names_are_unique_within_their_category() -> None:
 
 
 @pytest.mark.parametrize("rating", range(1, 6))
-def test_review_form_accepts_each_whole_star_rating(rating: int) -> None:
+def test_review_form_accepts_each_whole_star_rating(
+    rating: int, todays_menu_item
+) -> None:
     form = ReviewForm(
         data={
-            "dish_name": "D" * 100,
-            "reviewer_name": "R" * 50,
+            "menu_item": todays_menu_item.pk,
             "rating": rating,
             "text": "T" * 500,
         }
@@ -132,7 +143,6 @@ def test_review_form_accepts_each_whole_star_rating(rating: int) -> None:
 def test_review_model_rejects_ratings_outside_five_star_range(rating: int) -> None:
     review = Review(
         dish_name="Tacos",
-        reviewer_name="Avery",
         rating=rating,
         text="Crisp and flavorful.",
     )
@@ -144,7 +154,6 @@ def test_review_model_rejects_ratings_outside_five_star_range(rating: int) -> No
 def test_review_rating_label_formats_whole_stars() -> None:
     review = Review(
         dish_name="Tacos",
-        reviewer_name="Avery",
         rating=3,
         text="Crisp and flavorful.",
     )
@@ -157,31 +166,19 @@ def test_review_database_constraint_rejects_invalid_rating() -> None:
     with pytest.raises(IntegrityError):
         Review.objects.create(  # type: ignore[reportAttributeAccessIssue]
             dish_name="Tacos",
-            reviewer_name="Avery",
             rating=0,
             text="Crisp and flavorful.",
         )
 
 
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("dish_name", "D" * 101),
-        ("reviewer_name", "R" * 51),
-        ("text", "T" * 501),
-    ],
-)
-def test_review_form_rejects_oversized_content(field: str, value: str) -> None:
-    data = {
-        "dish_name": "Tacos",
-        "reviewer_name": "Avery",
-        "rating": 5,
-        "text": "Crisp and flavorful.",
-    }
-    data[field] = value
-
-    form = ReviewForm(data=data)
+def test_review_form_rejects_oversized_content(todays_menu_item) -> None:
+    form = ReviewForm(
+        data={
+            "menu_item": todays_menu_item.pk,
+            "rating": 5,
+            "text": "T" * 501,
+        }
+    )
 
     assert not form.is_valid()
-    assert form.errors is not None
-    assert field in form.errors
+    assert form.has_error("text", "max_length")
