@@ -5,6 +5,11 @@ from django.db import migrations, models
 LEGACY_REASON = "Legacy report imported before reasons were collected."
 
 
+def _flush_deferred_constraints(schema_editor) -> None:
+    if schema_editor.connection.vendor == "postgresql":
+        schema_editor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+
 def backfill_report_details(apps, schema_editor):
     Report = apps.get_model("reviews", "Report")
     Report.objects.update(
@@ -12,6 +17,7 @@ def backfill_report_details(apps, schema_editor):
         reason="other",
         custom_reason=LEGACY_REASON,
     )
+    _flush_deferred_constraints(schema_editor)
 
 
 class Migration(migrations.Migration):

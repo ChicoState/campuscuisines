@@ -1,8 +1,10 @@
 # Campus Cuisines
 
 Campus Cuisines is a Django web application foundation for campus-food content. It
-includes a public landing page, shared responsive navigation, a deliberately minimal
-custom user model, and a reusable private image-asset workflow. The Menu page
+includes a public homepage with campus dining hours, a menu preview, recent
+reviews, and shortcuts to Menu and Reviews. It also provides responsive
+navigation, a minimal custom user model, and a reusable private image-asset
+workflow. The Menu page
 publishes scheduled `MenuItem` records backed by reusable `FoodItem` records;
 eligible signed-in users can submit a FoodItem and an inactive MenuItem draft. Staff
 maintain stations and activate scheduled menu entries in Django admin. The Reviews
@@ -153,10 +155,10 @@ CI runs Django checks, the full pytest suite against PostgreSQL, 70% coverage en
 ## Public pages
 
 The shared primary navigation links to Home (`/`), Reviews (`/reviews/`),
-Menu (`/menu/`, with `/map/` retained as a compatibility route), About Us (`/about/`), and Account (`/account/`). Home is a
-landing page with a short recent-review preview. The full review form and feed live
-on Reviews. Account remains an intentionally placeholder page while its product
-requirements are developed.
+Menu (`/menu/`, with `/map/` retained as a compatibility route), and About Us
+(`/about/`). Home shows dining hours, a menu preview, and recent reviews. The full
+review form and feed live on Reviews. Eligible signed-in users can open the
+Account placeholder (`/account/`) from the homepage header.
 
 `/images/` is a direct, non-navigation route that displays only published,
 non-deleted image assets. Existing `/images/upload/` and `/images/<id>/` routes remain

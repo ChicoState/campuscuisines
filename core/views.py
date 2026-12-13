@@ -16,12 +16,17 @@ from accounts.access import (
 )
 from catalog.filters import get_selected_tag_ids, get_tag_groups
 from catalog.forms import MEAL_PERIOD_SCHEDULES, FoodItemForm
-from catalog.models import MenuItem
+from catalog.models import MenuItem, Station
 from core.forms import ImageAssetUploadForm
 from core.models import ImageAsset
 from core.services.images import signed_image_url
-from core.services.menu import todays_menu
-from reviews.filters import filter_reviews_by_selected_tag_ids
+from core.services.menu import CAMPUS_TIMEZONE, todays_menu
+from reviews.filters import (
+    filter_reviews_by_selected_station_ids,
+    filter_reviews_by_selected_tag_ids,
+    get_selected_station_ids,
+    group_reviews_by_station,
+)
 from reviews.forms import ReportForm, ReviewForm
 from reviews.models import Report, Review, ReviewImage
 
@@ -35,12 +40,20 @@ def home(request):
     if request.method == "POST":
         return _handle_review_submission(request)
 
-    reviews = _reviews_with_images()[:3]
+    campus_now = timezone.localtime(timezone.now(), CAMPUS_TIMEZONE)
+    meals = todays_menu(campus_now)
+    preview_meal = next(
+        (meal for meal in meals if campus_now.time() < meal.ends_at),
+        meals[-1] if meals else None,
+    )
     return render(
         request,
         "core/home.html",
         {
-            "reviews": reviews,
+            "campus_date": campus_now.date(),
+            "meals": meals,
+            "preview_meal": preview_meal,
+            "reviews": _reviews_with_images(limit=3),
         },
     )
 
@@ -52,18 +65,17 @@ def reviews(request):
         return _handle_review_submission(request)
 
     selected_review_tag_ids = get_selected_tag_ids(request.GET.getlist("review_tag"))
+    selected_station_ids = get_selected_station_ids(
+        request.GET.getlist("review_station")
+    )
     return render(
         request,
         "core/reviews.html",
-        {
-            "form": ReviewForm(
-                allow_image_upload=settings.REVIEW_IMAGE_UPLOADS_ENABLED
-            ),
-            "allow_image_upload": settings.REVIEW_IMAGE_UPLOADS_ENABLED,
-            "reviews": _reviews_with_images(selected_review_tag_ids),
-            "selected_review_tag_ids": selected_review_tag_ids,
-            "review_filter_tag_groups": get_tag_groups(),
-        },
+        _reviews_page_context(
+            ReviewForm(allow_image_upload=settings.REVIEW_IMAGE_UPLOADS_ENABLED),
+            selected_review_tag_ids=selected_review_tag_ids,
+            selected_station_ids=selected_station_ids,
+        ),
     )
 
 
@@ -209,16 +221,40 @@ def _handle_review_submission(request, template_name="core/reviews.html"):
     return render(
         request,
         template_name,
-        {
-            "form": form,
-            "allow_image_upload": settings.REVIEW_IMAGE_UPLOADS_ENABLED,
-            "reviews": _reviews_with_images(),
-            "review_filter_tag_groups": get_tag_groups(),
-        },
+        _reviews_page_context(form),
     )
 
 
-def _reviews_with_images(selected_review_tag_ids: set[int] | None = None):
+def _reviews_page_context(
+    form: ReviewForm,
+    selected_review_tag_ids: set[int] | None = None,
+    selected_station_ids: set[int] | None = None,
+):
+    selected_review_tag_ids = selected_review_tag_ids or set()
+    selected_station_ids = selected_station_ids or set()
+    filtered_reviews = _reviews_with_images(
+        selected_review_tag_ids=selected_review_tag_ids,
+        selected_station_ids=selected_station_ids,
+    )
+    return {
+        "form": form,
+        "allow_image_upload": form.allow_image_upload,
+        "reviews": filtered_reviews,
+        "review_filter_tag_groups": get_tag_groups(),
+        "station_review_groups": group_reviews_by_station(filtered_reviews),
+        "stations": list(Station.objects.order_by("name")),
+        "selected_review_tag_ids": selected_review_tag_ids,
+        "selected_station_ids": selected_station_ids,
+        "has_active_filters": bool(selected_review_tag_ids or selected_station_ids),
+    }
+
+
+def _reviews_with_images(
+    selected_review_tag_ids: set[int] | None = None,
+    selected_station_ids: set[int] | None = None,
+    *,
+    limit: int | None = None,
+) -> list[Review]:
     review_images = Prefetch(
         "image_links",
         queryset=ReviewImage.objects.select_related("image__uploaded_by").filter(
@@ -228,14 +264,21 @@ def _reviews_with_images(selected_review_tag_ids: set[int] | None = None):
         to_attr="published_images",
     )
     selected_review_tag_ids = selected_review_tag_ids or set()
-    reviews = list(
-        filter_reviews_by_selected_tag_ids(
-            Review.objects.select_related("reviewer").prefetch_related(review_images),
-            selected_review_tag_ids,
-        )  # type: ignore[reportAttributeAccessIssue]
+    selected_station_ids = selected_station_ids or set()
+
+    filtered_queryset = filter_reviews_by_selected_tag_ids(
+        Review.objects.select_related(
+            "reviewer", "menu_item__station"
+        ).prefetch_related(review_images),
+        selected_review_tag_ids,
+    )  # type: ignore[reportAttributeAccessIssue]
+    filtered_queryset = filter_reviews_by_selected_station_ids(
+        filtered_queryset, selected_station_ids
     )
+
+    reviews = cast(list[Review], list(filtered_queryset[:limit]))
     for review in reviews:
-        for review_image in review.published_images:
+        for review_image in review.published_images:  # type: ignore[reportAttributeAccessIssue]
             review_image.url = signed_image_url(review_image.image, None)
     return reviews
 

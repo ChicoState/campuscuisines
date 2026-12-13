@@ -200,7 +200,7 @@ def test_sign_in_opens_a_dialog_and_preserves_the_page(live_server) -> None:
         expect(dialog).not_to_be_visible()
         expect(sign_in).to_be_focused()
 
-        page.get_by_role("link", name="Continue to sign in").click()
+        sign_in.click()
         expect(dialog).to_be_visible()
         page.set_viewport_size({"width": 320, "height": 720})
         assert dialog.evaluate(
@@ -267,9 +267,32 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         )
 
         page.goto(live_server.url, wait_until="networkidle")
-        expect(
-            page.get_by_role("heading", name="Welcome to Campus Cuisines")
-        ).to_be_visible()
+        hours = page.get_by_role("region", name="Hours", exact=True)
+        expect(hours).to_be_visible()
+        expect(page.get_by_role("heading", name="Recent Reviews")).to_be_visible()
+        primary = page.get_by_role("navigation", name="Primary navigation")
+        expect(primary.get_by_role("link", name="Home", exact=True)).to_have_attribute(
+            "aria-current", "page"
+        )
+        shortcuts = page.get_by_role("navigation", name="Campus dining")
+        menu_shortcut = shortcuts.get_by_role("link", name="View menu", exact=True)
+        title = page.get_by_role("heading", level=1)
+        for width in (320, 768, 1024, 1440):
+            page.set_viewport_size({"width": width, "height": 800})
+            expect(menu_shortcut).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth") == width
+            if width == 320:
+                assert hours.evaluate("el => el.getBoundingClientRect().top") > (
+                    shortcuts.evaluate("el => el.getBoundingClientRect().bottom")
+                )
+            elif width == 1440:
+                assert hours.evaluate("el => el.getBoundingClientRect().left") > (
+                    title.evaluate("el => el.getBoundingClientRect().right")
+                )
+        menu_shortcut.press("Enter")
+        expect(page).to_have_url(live_server.url + reverse("menu"))
+        page.get_by_role("link", name="Campus Cuisines", exact=True).click()
+        expect(page).to_have_url(live_server.url + "/")
         page.close()
 
         context = browser.new_context()
@@ -290,7 +313,12 @@ def test_homepage_renders_in_chromium(live_server, client, todays_menu_item) -> 
         expect(page.get_by_role("heading", name="Review tools")).to_have_count(0)
         expect(page.locator(".rating-picker__star")).to_have_count(0)
         expect(page.locator(".tag-dropdown")).to_have_count(0)
-        page.get_by_role("link", name="Reviews", exact=True).click()
+        expect(page.get_by_role("link", name="Account", exact=True)).to_have_attribute(
+            "href", reverse("account")
+        )
+        page.get_by_role("navigation", name="Campus dining").get_by_role(
+            "link", name="Read reviews", exact=True
+        ).click()
         page.wait_for_load_state("networkidle")
         page.get_by_role("button", name="Make a review").click()
         dish = page.get_by_role("combobox", name="Dish")
@@ -707,5 +735,75 @@ def test_owner_can_render_an_unpublished_image_in_chromium(
 
         expect(page.get_by_role("heading", name="Uploaded image")).to_be_visible()
         expect(page.get_by_role("img", name="A campus meal")).to_be_visible()
+        assert not console_errors
+        browser.close()
+
+
+@pytest.mark.browser
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    os.getenv("RUN_BROWSER_TESTS") != "true",
+    reason="Set RUN_BROWSER_TESTS=true after installing Chromium.",
+)
+def test_reviews_page_separates_and_filters_reviews_by_station(live_server) -> None:
+    grill = Station.objects.create(name="Grill")
+    wok = Station.objects.create(name="Wok Bar")
+    grill_item = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Black bean burger"), station=grill
+    )
+    wok_item = MenuItem.objects.create(
+        food_item=FoodItem.objects.create(name="Tofu stir fry"), station=wok
+    )
+    Review.objects.create(
+        menu_item=grill_item,
+        dish_name="Black bean burger",
+        rating=5,
+        text="Charred and flavorful.",
+    )
+    Review.objects.create(
+        menu_item=wok_item,
+        dish_name="Tofu stir fry",
+        rating=4,
+        text="Crisp vegetables and rich sauce.",
+    )
+    Review.objects.create(
+        dish_name="Pop-up cookie",
+        rating=4,
+        text="Warm out of the oven.",
+    )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        console_errors: list[str] = []
+        page.on(
+            "console",
+            lambda message: (
+                console_errors.append(message.text) if message.type == "error" else None
+            ),
+        )
+
+        page.goto(f"{live_server.url}/reviews/", wait_until="networkidle")
+        expect(page.get_by_role("heading", name="Grill", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Other", exact=True)).to_be_visible()
+
+        page.get_by_label("Filter reviews by station").select_option(str(grill.pk))
+        page.get_by_role("button", name="Apply filters").click()
+        page.wait_for_load_state("networkidle")
+
+        expect(page.get_by_role("heading", name="Grill", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Black bean burger")).to_be_visible()
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_have_count(0)
+        expect(page.get_by_role("heading", name="Other", exact=True)).to_have_count(0)
+
+        page.set_viewport_size({"width": 320, "height": 720})
+        assert page.locator(".review-filter__select").evaluate(
+            "el => el.getBoundingClientRect().right <= window.innerWidth"
+        )
+
+        page.get_by_role("link", name="Clear filters").click()
+        page.wait_for_load_state("networkidle")
+        expect(page.get_by_role("heading", name="Wok Bar", exact=True)).to_be_visible()
         assert not console_errors
         browser.close()
