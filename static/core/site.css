@@ -319,6 +319,122 @@ body {
   padding-block: var(--space-12);
 }
 
+.menu-page {
+  --menu-divider: 1px solid #cbd5d0;
+  max-width: none;
+}
+
+.menu-page__heading {
+  margin-bottom: var(--space-8);
+  padding-bottom: var(--space-12);
+  border-bottom: var(--menu-divider);
+}
+
+.menu-jump-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.menu-jump-links a {
+  padding-block: var(--space-1);
+}
+
+.menu-meals {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.menu-meal {
+  position: relative;
+  min-width: 0;
+  scroll-margin-top: var(--space-4);
+}
+
+.menu-meal + .menu-meal::before {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--space-4));
+  inset-inline: 0;
+  border-block-start: var(--menu-divider);
+  content: "";
+}
+
+.menu-meal__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.menu-meal__heading h2,
+.menu-hours,
+.menu-serving h3,
+.menu-serving p {
+  margin: 0;
+}
+
+.menu-meal__heading h2 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+}
+
+.menu-meal__badge {
+  padding: var(--space-1) var(--space-2);
+  border-radius: 0.25rem;
+  background: var(--color-brand);
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.menu-hours,
+.menu-serving__station,
+.menu-empty {
+  color: var(--color-muted);
+}
+
+.menu-servings {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu-meal .menu-empty {
+  margin-block-start: var(--space-4);
+}
+
+.menu-serving {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid #cbd5d0;
+  background: white;
+  overflow-wrap: anywhere;
+}
+
+.menu-serving__rating {
+  font-weight: 600;
+}
+
+@media (min-width: 48rem) {
+  .menu-jump-links {
+    display: none;
+  }
+
+  .menu-meals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .menu-meal + .menu-meal::before {
+    inset-block: 0;
+    inset-inline: calc(-1 * var(--space-4)) auto;
+    border-block-start: 0;
+    border-inline-start: var(--menu-divider);
+  }
+}
+
 .placeholder-section {
   min-height: 24rem;
 }

@@ -21,15 +21,17 @@ override the signed-in account. A Chromium test verifies the form and attributio
 
 Review submission is **authenticated**. The required dish dropdown lists active
 menu entries scheduled for today's date in the campus time zone, including all
-meal periods. Options show the dish name, serving hours, and station when one
-is assigned. If there are no options, the form explains why publishing is
-unavailable.
+meal periods. Options show the dish name, serving date and hours, and station
+when one is assigned. If there are no options, the form explains why publishing
+is unavailable.
 
 The review form validates the selected entry against today's active menu at
 submission, saves its ID in `Review.menu_item`, and copies its dish name into
 `Review.dish_name` for the feed. Previously published reviews continue to use
 their stored names. Form and browser tests verify available choices, rejection
 of out-of-date or inactive entries, and persistence of the selected entry.
+The menu averages ratings across all servings linked to the same FoodItem.
+Existing reviews without a serving link stay in the public feed.
 
 ## Food item tags
 

@@ -16,6 +16,7 @@ from catalog.models import MenuItem, Station
 from core.forms import ImageAssetUploadForm
 from core.models import ImageAsset
 from core.services.images import signed_image_url
+from core.services.menu import todays_menu
 from reviews.filters import (
     filter_reviews_by_selected_station_ids,
     filter_reviews_by_selected_tag_ids,
@@ -106,7 +107,7 @@ def menu(request):
         "core/map.html",
         {
             "form": form,
-            "menu_items": MenuItem.objects.available_at(),
+            "meals": todays_menu(),
         },
     )
 
