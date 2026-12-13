@@ -1,4 +1,7 @@
+import importlib
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -132,3 +135,31 @@ def test_menu_item_available_query_excludes_inactive_and_wrong_time() -> None:
     )
 
     assert list(MenuItem.objects.available_at(now)) == [active]
+
+
+@pytest.mark.parametrize(
+    "module_path",
+    [
+        "catalog.migrations.0004_move_legacy_menu_item_fields",
+        "catalog.migrations.0005_merge_menu_item_tags",
+        "reviews.migrations.0007_report_details",
+    ],
+)
+def test_migration_flushes_deferred_constraints_only_on_postgresql(
+    module_path: str,
+) -> None:
+    migration_module = importlib.import_module(module_path)
+
+    pg_editor = SimpleNamespace(
+        connection=SimpleNamespace(vendor="postgresql"),
+        execute=Mock(),
+    )
+    migration_module._flush_deferred_constraints(pg_editor)
+    pg_editor.execute.assert_called_once_with("SET CONSTRAINTS ALL IMMEDIATE")
+
+    sqlite_editor = SimpleNamespace(
+        connection=SimpleNamespace(vendor="sqlite"),
+        execute=Mock(),
+    )
+    migration_module._flush_deferred_constraints(sqlite_editor)
+    sqlite_editor.execute.assert_not_called()
