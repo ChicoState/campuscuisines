@@ -1,3 +1,5 @@
+from typing import cast
+
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
@@ -235,7 +237,7 @@ def _reviews_with_images(
     selected_station_ids: set[int] | None = None,
     *,
     limit: int | None = None,
-):
+) -> list[Review]:
     review_images = Prefetch(
         "image_links",
         queryset=ReviewImage.objects.select_related("image__uploaded_by").filter(
@@ -256,8 +258,8 @@ def _reviews_with_images(
     filtered_queryset = filter_reviews_by_selected_station_ids(
         filtered_queryset, selected_station_ids
     )
-    
-    reviews = list(filtered_queryset[:limit])
+
+    reviews = cast(list[Review], list(filtered_queryset[:limit]))
     for review in reviews:
         for review_image in review.published_images:  # type: ignore[reportAttributeAccessIssue]
             review_image.url = signed_image_url(review_image.image, None)
