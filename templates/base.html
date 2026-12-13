@@ -11,12 +11,13 @@
       <script src="{% static 'account/login-dialog.js' %}" defer></script>
     {% endif %}
   </head>
-  <body>
+  <body class="{% block body_class %}{% endblock %}">
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="site-header">
       <div class="page-width">
         <div class="site-header__topline">
           <a class="brand" href="{% url 'home' %}">Campus Cuisines</a>
+          {% block primary_navigation %}
           <nav aria-label="Primary navigation">
             <ul class="primary-navigation">
               {% for item in navigation_items %}
@@ -26,6 +27,7 @@
               {% endfor %}
             </ul>
           </nav>
+          {% endblock %}
         </div>
         <nav class="site-nav" aria-label="User navigation">
           <button
@@ -38,6 +40,7 @@
             <span>Announcements</span>
             <span class="announcements-trigger__count" aria-label="{{ announcement_count }} announcements">{{ announcement_count }}</span>
           </button>
+          {% block account_navigation %}
           {% if user.is_authenticated %}
             <span class="site-nav__identity">{{ user.email }}</span>
             <form method="post" action="{% url 'account-logout' %}">
@@ -47,6 +50,7 @@
           {% else %}
             <a href="{% url 'account-login' %}" data-account-login-trigger>Sign in</a>
           {% endif %}
+          {% endblock %}
         </nav>
       </div>
     </header>
@@ -59,7 +63,7 @@
       <div class="announcement-dialog__panel">
         <div class="announcement-dialog__heading">
           <div>
-            <p class="eyebrow">Latest update</p>
+            {% block announcement_intro %}<p class="eyebrow">Latest update</p>{% endblock %}
             <h2 id="announcement-dialog-title">Announcements</h2>
           </div>
           <button
@@ -67,14 +71,14 @@
             class="announcement-dialog__close"
             aria-label="Close announcements"
             data-announcement-close
-          >Close</button>
+          >{% block announcement_close_label %}Close{% endblock %}</button>
         </div>
         <div class="announcement-dialog__actions">
           <a href="{% url 'announcement-history' %}">View announcement history</a>
         </div>
         <div data-announcement-list>
           {% for announcement in announcement_items %}
-            <article class="announcement" data-announcement-item>
+            <article class="announcement{% if not announcement.is_dismissable %} announcement--persistent{% endif %}" data-announcement-item>
               <div class="announcement__heading">
                 <div>
                   <h3>{{ announcement.title }}</h3>

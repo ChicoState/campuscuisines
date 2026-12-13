@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -9,7 +9,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
-from reviews.models import Review
+from catalog.models import FoodItem, MenuItem, Station
+from core.models import ImageAsset
+from core.services.menu import CAMPUS_TIMEZONE
+from reviews.models import Review, ReviewImage
 
 
 def eligible_user() -> User:
@@ -172,7 +175,7 @@ def test_anonymous_homepage_is_public_but_review_submission_is_authenticated(
     )
 
     assert get_response.status_code == 200
-    assert "Continue to sign in" in get_response.content.decode()
+    assert "data-account-login-trigger>Sign in</a>" in get_response.content.decode()
     assert post_response.status_code == 302
     assert post_response.url == "/accounts/login/?next=/"
     assert not Review.objects.exists()  # type: ignore[reportAttributeAccessIssue]
@@ -229,11 +232,82 @@ def test_homepage_lists_newest_review_first_and_escapes_review_text(client) -> N
 
 
 @pytest.mark.django_db
-def test_homepage_returns_a_welcome_page(client) -> None:
+def test_homepage_has_dining_shortcuts_and_account_navigation(client) -> None:
     response = client.get(reverse("home"))
 
     assert response.status_code == 200
-    assert "Campus Cuisines" in response.content.decode()
+    html = response.content.decode()
+    assert '<a class="brand" href="/">Campus Cuisines</a>' in html
+    assert '<nav class="home-shortcuts" aria-label="Campus dining">' in html
+    assert f'<a href="{reverse("menu")}">Menu</a>' in html
+    assert f'<a href="{reverse("reviews")}">Reviews</a>' in html
+    assert f'<a class="text-link" href="{reverse("about")}">About Us</a>' in html
+    assert "data-account-login-trigger>Sign in</a>" in html
+
+    client.force_login(eligible_user())
+    signed_in_html = client.get(reverse("home")).content.decode()
+    assert f'<a href="{reverse("account")}">Account</a>' in signed_in_html
+
+
+@pytest.mark.django_db
+def test_homepage_shows_campus_hours_and_two_current_menu_servings(
+    client, monkeypatch
+) -> None:
+    noon = datetime(2026, 11, 20, 12, tzinfo=CAMPUS_TIMEZONE)
+    monkeypatch.setattr(timezone, "now", lambda: noon)
+    grill = Station.objects.create(name="Grill")
+    for name, starts, is_active in (
+        ("Grilled tofu", time(11), True),
+        ("Tomato soup", time(11, 30), True),
+        ("Third lunch dish", time(12), True),
+        ("Inactive dish", time(11), False),
+    ):
+        MenuItem.objects.create(
+            food_item=FoodItem.objects.create(name=name),
+            station=grill,
+            available_on=noon.date(),
+            available_from=starts,
+            available_until=time(16),
+            is_active=is_active,
+        )
+    html = client.get(reverse("home")).content.decode()
+    assert '<time datetime="2026-11-20">November 20</time> · Lunch' in html
+    assert "11:00 AM–3:00 PM" in html
+    assert "<dt>Dinner</dt>" not in html
+    assert "Grilled tofu" in html
+    assert "Tomato soup" in html
+    assert "Third lunch dish" not in html
+    assert "Inactive dish" not in html
+
+    monkeypatch.setattr(timezone, "now", lambda: noon + timedelta(days=1))
+    closed = client.get(reverse("home")).content.decode()
+    assert "Éstom Jámani is closed today." in closed
+    assert "Grilled tofu" not in closed
+
+
+@pytest.mark.django_db
+def test_homepage_previews_three_recent_reviews_and_only_published_images(client):
+    reviews = [
+        Review.objects.create(dish_name=f"Dish {number}", text="Good meal", rating=4)
+        for number in range(4)
+    ]
+    for number, alt, published in (
+        (3, "Published dish photo", True),
+        (2, "Unpublished dish photo", False),
+    ):
+        image = ImageAsset.objects.create(
+            file=f"images/dish-{number}.png",
+            alt_text=alt,
+            published_at=timezone.now() if published else None,
+        )
+        ReviewImage.objects.create(review=reviews[number], image=image)
+
+    html = client.get(reverse("home")).content.decode()
+    assert html.index("Dish 3") < html.index("Dish 2") < html.index("Dish 1")
+    assert "Dish 0" not in html
+    assert 'alt="Published dish photo"' in html
+    assert "X-Amz-Signature=" in html
+    assert "Unpublished dish photo" not in html
 
 
 @pytest.mark.django_db
@@ -282,14 +356,3 @@ def test_review_section_headings_stack_their_label_title_and_action() -> None:
     assert "position: fixed" in action_rules
     assert "bottom: var(--space-4)" in action_rules
     assert "right: var(--space-4)" in action_rules
-
-
-def test_home_welcome_spacing_matches_other_page_sections() -> None:
-    stylesheet_path = cast(str | None, finders.find("core/site.css"))
-
-    assert stylesheet_path is not None
-    stylesheet = Path(stylesheet_path).read_text()
-    welcome_rules = stylesheet.split(".welcome {", 1)[1].split("}", 1)[0]
-
-    assert "padding-block: var(--space-12)" in welcome_rules
-    assert "clamp(" not in welcome_rules

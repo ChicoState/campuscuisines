@@ -16,7 +16,7 @@ from catalog.models import MenuItem
 from core.forms import ImageAssetUploadForm
 from core.models import ImageAsset
 from core.services.images import signed_image_url
-from core.services.menu import todays_menu
+from core.services.menu import CAMPUS_TIMEZONE, todays_menu
 from reviews.filters import filter_reviews_by_selected_tag_ids
 from reviews.forms import ReportForm, ReviewForm
 from reviews.models import Report, Review, ReviewImage
@@ -29,12 +29,20 @@ def home(request):
     if request.method == "POST":
         return _handle_review_submission(request)
 
-    reviews = _reviews_with_images()[:3]
+    campus_now = timezone.localtime(timezone.now(), CAMPUS_TIMEZONE)
+    meals = todays_menu(campus_now)
+    preview_meal = next(
+        (meal for meal in meals if campus_now.time() < meal.ends_at),
+        meals[-1] if meals else None,
+    )
     return render(
         request,
         "core/home.html",
         {
-            "reviews": reviews,
+            "campus_date": campus_now.date(),
+            "meals": meals,
+            "preview_meal": preview_meal,
+            "reviews": _reviews_with_images(limit=3),
         },
     )
 
@@ -197,7 +205,9 @@ def _handle_review_submission(request, template_name="core/reviews.html"):
     )
 
 
-def _reviews_with_images(selected_review_tag_ids: set[int] | None = None):
+def _reviews_with_images(
+    selected_review_tag_ids: set[int] | None = None, *, limit: int | None = None
+):
     review_images = Prefetch(
         "image_links",
         queryset=ReviewImage.objects.select_related("image__uploaded_by").filter(
@@ -207,14 +217,13 @@ def _reviews_with_images(selected_review_tag_ids: set[int] | None = None):
         to_attr="published_images",
     )
     selected_review_tag_ids = selected_review_tag_ids or set()
-    reviews = list(
-        filter_reviews_by_selected_tag_ids(
-            Review.objects.select_related("reviewer").prefetch_related(review_images),
-            selected_review_tag_ids,
-        )  # type: ignore[reportAttributeAccessIssue]
-    )
+    queryset = filter_reviews_by_selected_tag_ids(
+        Review.objects.select_related("reviewer").prefetch_related(review_images),
+        selected_review_tag_ids,
+    )  # type: ignore[reportAttributeAccessIssue]
+    reviews = list(queryset[:limit])
     for review in reviews:
-        for review_image in review.published_images:
+        for review_image in review.published_images:  # type: ignore[reportAttributeAccessIssue]
             review_image.url = signed_image_url(review_image.image, None)
     return reviews
 

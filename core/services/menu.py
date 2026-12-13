@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from django.db.models import Avg, Count
@@ -36,8 +36,8 @@ class MenuMeal:
     servings: list[MenuServing]
 
 
-def todays_menu() -> list[MenuMeal]:
-    now = timezone.localtime(timezone.now(), CAMPUS_TIMEZONE)
+def todays_menu(moment: datetime | None = None) -> list[MenuMeal]:
+    now = timezone.localtime(moment or timezone.now(), CAMPUS_TIMEZONE)
     today = now.date()
     current_time = now.time()
     weekday = now.weekday()

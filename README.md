@@ -1,8 +1,10 @@
 # Campus Cuisines
 
 Campus Cuisines is a Django web application foundation for campus-food content. It
-includes a public landing page, shared responsive navigation, a deliberately minimal
-custom user model, and a reusable private image-asset workflow. The Menu page
+includes a public homepage with campus dining hours, a menu preview, recent
+reviews, and shortcuts to Menu and Reviews. It also provides responsive
+navigation, a minimal custom user model, and a reusable private image-asset
+workflow. The Menu page
 publishes scheduled `MenuItem` records backed by reusable `FoodItem` records;
 eligible signed-in users can submit a FoodItem and an inactive MenuItem draft. Staff
 maintain stations and activate scheduled menu entries in Django admin. The Reviews
