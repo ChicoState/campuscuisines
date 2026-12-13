@@ -81,9 +81,7 @@ class ReviewForm(forms.ModelForm):
 
         field_name = "image" if image is not None else "camera_image"
         if not self.allow_image_upload:
-            self.add_error(
-                field_name, "Image uploads are only available in local debug mode."
-            )
+            self.add_error(field_name, "Review photo uploads are disabled.")
             return cleaned_data
 
         try:

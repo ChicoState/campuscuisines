@@ -55,24 +55,27 @@ def test_review_image_allows_only_one_image_per_review() -> None:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("upload_field", ["image", "camera_image"])
-@override_settings(DEBUG=True, STORAGES=TEST_STORAGES)
-def test_debug_review_submission_attaches_and_publishes_an_uploaded_image(
-    client, todays_menu_item, upload_field
+@pytest.mark.parametrize("debug", [True, False])
+@override_settings(REVIEW_IMAGE_UPLOADS_ENABLED=True, STORAGES=TEST_STORAGES)
+def test_enabled_review_submission_attaches_and_publishes_an_uploaded_image(
+    client, todays_menu_item, upload_field, debug
 ) -> None:
     client.force_login(
         User.objects.create_user(
             username="reviewer", email="reviewer@csuchico.edu", password="unused"
         )
     )
-    response = client.post(
-        reverse("home"),
-        {
-            "menu_item": todays_menu_item.pk,
-            "rating": 4,
-            "text": "Warm, savory, and excellent.",
-            upload_field: valid_image(),
-        },
-    )
+    with override_settings(DEBUG=debug):
+        response = client.post(
+            reverse("home"),
+            {
+                "menu_item": todays_menu_item.pk,
+                "rating": 4,
+                "text": "Warm, savory, and excellent.",
+                upload_field: valid_image(),
+            },
+            secure=not debug,
+        )
 
     posted_review = Review.objects.get()  # type: ignore[reportAttributeAccessIssue]
     review_image = ReviewImage.objects.get()
@@ -81,14 +84,17 @@ def test_debug_review_submission_attaches_and_publishes_an_uploaded_image(
     assert review_image.review == posted_review
     assert review_image.image.alt_text == "Photo of Mushroom ramen"
     assert review_image.image.caption == ""
+    assert review_image.image.uploaded_by == posted_review.reviewer
     assert review_image.image.published_at is not None
     assert default_storage.exists(review_image.image.file.name)
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("upload_field", ["image", "camera_image"])
-@override_settings(DEBUG=False, STORAGES=TEST_STORAGES)
-def test_non_debug_review_submission_rejects_an_image_without_persisting_data(
+@override_settings(
+    DEBUG=False, REVIEW_IMAGE_UPLOADS_ENABLED=False, STORAGES=TEST_STORAGES
+)
+def test_disabled_review_submission_rejects_an_image_without_persisting_data(
     client, todays_menu_item, upload_field
 ) -> None:
     client.force_login(
@@ -107,17 +113,14 @@ def test_non_debug_review_submission_rejects_an_image_without_persisting_data(
     )
 
     assert response.status_code == 200
-    assert (
-        "Image uploads are only available in local debug mode."
-        in response.content.decode()
-    )
+    assert "Review photo uploads are disabled." in response.content.decode()
     assert not Review.objects.exists()  # type: ignore[reportAttributeAccessIssue]
     assert not ImageAsset.objects.exists()
     assert not ReviewImage.objects.exists()
 
 
 @pytest.mark.django_db
-@override_settings(DEBUG=True, STORAGES=TEST_STORAGES)
+@override_settings(REVIEW_IMAGE_UPLOADS_ENABLED=True, STORAGES=TEST_STORAGES)
 def test_review_submission_rejects_two_photos(client, todays_menu_item) -> None:
     client.force_login(
         User.objects.create_user(username="reviewer", email="reviewer@csuchico.edu")
@@ -137,6 +140,49 @@ def test_review_submission_rejects_two_photos(client, todays_menu_item) -> None:
     assert "Attach only one photo." in response.content.decode()
     assert not Review.objects.exists()
     assert not ImageAsset.objects.exists()
+
+
+@pytest.mark.django_db
+@override_settings(REVIEW_IMAGE_UPLOADS_ENABLED=True, STORAGES=TEST_STORAGES)
+def test_anonymous_reviewer_cannot_upload_photo(client, todays_menu_item) -> None:
+    response = client.post(
+        reverse("reviews"),
+        {"menu_item": todays_menu_item.pk, "rating": 4, "image": valid_image()},
+    )
+
+    assert response.status_code == 302
+    assert response.url.startswith(reverse("account-login"))
+    assert not Review.objects.exists()
+    assert not ImageAsset.objects.exists()
+
+
+@pytest.mark.django_db
+@override_settings(REVIEW_IMAGE_UPLOADS_ENABLED=True, STORAGES=TEST_STORAGES)
+def test_review_submission_removes_stored_photo_on_database_failure(
+    client, todays_menu_item, monkeypatch
+) -> None:
+    client.force_login(
+        User.objects.create_user(username="reviewer", email="reviewer@csuchico.edu")
+    )
+
+    def fail_to_link_photo(**_kwargs):
+        raise IntegrityError("test database failure")
+
+    monkeypatch.setattr(ReviewImage.objects, "create", fail_to_link_photo)
+    with pytest.raises(IntegrityError, match="test database failure"):
+        client.post(
+            reverse("reviews"),
+            {
+                "menu_item": todays_menu_item.pk,
+                "rating": 4,
+                "text": "Warm, savory, and excellent.",
+                "image": valid_image(),
+            },
+        )
+
+    assert not Review.objects.exists()
+    assert not ImageAsset.objects.exists()
+    assert default_storage.listdir("images") == ([], [])
 
 
 @pytest.mark.django_db

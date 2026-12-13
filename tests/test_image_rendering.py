@@ -5,6 +5,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.test import override_settings
 from django.urls import reverse
@@ -43,7 +44,7 @@ def test_new_image_assets_are_unpublished() -> None:
 @pytest.mark.django_db
 @override_settings(OBJECT_STORAGE_PUBLIC_ENDPOINT="http://browser-storage.test:9000")
 def test_signed_image_url_uses_the_browser_reachable_storage_endpoint() -> None:
-    from core.services.images import SIGNED_URL_EXPIRY_SECONDS, signed_image_url
+    from core.services.images import signed_image_url
 
     user = User.objects.create_user(
         username="image-owner",
@@ -59,7 +60,7 @@ def test_signed_image_url_uses_the_browser_reachable_storage_endpoint() -> None:
     assert parsed_url.netloc == "browser-storage.test:9000"
     assert parsed_url.path == "/campus-cuisines-uploads/images/campus-meal.png"
     assert parse_qs(parsed_url.query)["X-Amz-Expires"] == [
-        str(SIGNED_URL_EXPIRY_SECONDS)
+        str(settings.IMAGE_SIGNED_URL_EXPIRY_SECONDS)
     ]
 
 
@@ -117,6 +118,34 @@ def test_signed_image_url_allows_public_rendering_after_publication() -> None:
     assert parsed_url.hostname == "browser-storage.test"
     assert parsed_url.port == 9000
     assert parsed_url.path.startswith("/")
+
+
+@pytest.mark.django_db
+@override_settings(
+    GOOGLE_CLOUD_STORAGE_BUCKET="test-photos",
+    STORAGES={
+        "default": {"BACKEND": "storages.backends.gcloud.GoogleCloudStorage"},
+        "staticfiles": settings.STORAGES["staticfiles"],
+    },
+)
+def test_cloud_storage_signs_only_authorized_images() -> None:
+    from core.services.images import signed_image_url
+
+    owner = User.objects.create_user(
+        username="image-owner", email="image-owner@csuchico.edu"
+    )
+    asset = image_asset(uploaded_by=owner)
+    signed_url = "https://storage.googleapis.com/test-photos/images/campus-meal.png"
+
+    with patch("storages.backends.gcloud.GoogleCloudStorage.url") as storage_url:
+        storage_url.return_value = signed_url
+        with pytest.raises(PermissionDenied):
+            signed_image_url(asset, None)
+        storage_url.assert_not_called()
+
+        published_asset = image_asset(uploaded_by=owner, published_at=timezone.now())
+        assert signed_image_url(published_asset, None) == signed_url
+        storage_url.assert_called_once_with(published_asset.file.name)
 
 
 @pytest.mark.django_db
